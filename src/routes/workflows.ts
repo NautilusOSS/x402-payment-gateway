@@ -8,7 +8,10 @@ import {
 import { settleUsdcTransfer } from "../services/usdcSettlement";
 import { resolveKeeperHubApiKey } from "../services/auth";
 import { executeKeeperHubWorkflow } from "../services/keeperhub";
-import type { WorkflowDefinition } from "../types/workflow";
+import type {
+  ExecuteWorkflowBody,
+  WorkflowDefinition,
+} from "../types/workflow";
 import { publicResourceUrlFromRequest } from "../util/resourceUrl";
 import { resolveGatewayPaymentAmount } from "../util/usdcAmount";
 
@@ -24,50 +27,33 @@ const USDC_EIP712_DOMAIN = {
   version: "2",
 } as const;
 
-const MOCK_WORKFLOWS: WorkflowDefinition[] = [
-  {
-    id: "aave-repay",
-    name: "Aave repay",
-    description: "Repay debt on Aave for a given asset and amount.",
-    paymentMinUsd: "0.01",
-    paymentMaxUsd: "1.00",
-    requiredFields: ["chain", "protocol", "action", "targetAddress", "asset", "amount"],
-  },
-  {
-    id: "compound-repay",
-    name: "Compound repay",
-    description: "Repay debt on Compound for a given asset and amount.",
-    paymentMinUsd: "0.01",
-    paymentMaxUsd: "1.00",
-    requiredFields: ["chain", "protocol", "action", "targetAddress", "asset", "amount"],
-  },
-  {
-    id: "bridge-and-repay",
-    name: "Bridge and repay",
-    description: "Bridge assets then execute a repay on the destination chain.",
-    paymentMinUsd: "0.50",
-    paymentMaxUsd: "1.00",
-    requiredFields: ["chain", "protocol", "action", "targetAddress", "asset", "amount"],
-  },
-];
+/** Single Lendpay gateway workflow; all `POST /workflows/:workflowId/execute` paths use this. */
+const SIMPLE_WORKFLOW: WorkflowDefinition = {
+  id: "simple-workflow",
+  name: "Simple Workflow",
+  description:
+    "Listed slug `simple-workflow` on KeeperHub. The gateway passes `txid` (settlement tx) and `amount` (paid USDC in minimum units) into the KeeperHub call body.",
+  paymentMinUsd: "0.01",
+  paymentMaxUsd: "1.00",
+  requiredFields: [
+    "chain",
+    "protocol",
+    "action",
+    "targetAddress",
+    "asset",
+    "amount",
+  ],
+};
 
 export const workflowsRouter = Router();
 
 workflowsRouter.get("/", (_req, res) => {
-  res.json(MOCK_WORKFLOWS);
+  res.json([SIMPLE_WORKFLOW]);
 });
 
 workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
   try {
-    const workflowId = req.params.workflowId;
-    const workflow = MOCK_WORKFLOWS.find((w) => w.id === workflowId);
-    if (!workflow) {
-      res.status(404).json({
-        error: `Unknown workflow: ${workflowId}`,
-        code: "WORKFLOW_NOT_FOUND",
-      });
-      return;
-    }
+    const workflow = SIMPLE_WORKFLOW;
 
     const parsed = executeWorkflowBodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -176,16 +162,24 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
       return;
     }
 
-    const keeperHubApiKey = await resolveKeeperHubApiKey(req.header("authorization"));
+    const keeperHubApiKey = await resolveKeeperHubApiKey(
+      req.header("authorization")
+    );
+    /** KeeperHub body: `txid` = settlement tx; `amount` = paid USDC in minimum units (matches x402 settlement). */
+    const khBody: ExecuteWorkflowBody = {
+      ...parsed.data,
+      amount: paymentMicroUnits,
+      txid: settlementTx,
+    };
     const { executionId } = await executeKeeperHubWorkflow(
-      workflowId,
-      parsed.data,
+      config.keeperHubSimpleWorkflowRef,
+      khBody,
       keeperHubApiKey
     );
 
     res.status(200).json({
       success: true,
-      workflowId,
+      workflowId: workflow.id,
       executionId,
       status: "submitted" as const,
       settlement: {
