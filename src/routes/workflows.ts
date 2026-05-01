@@ -40,6 +40,7 @@ const SIMPLE_WORKFLOW: WorkflowDefinition = {
     "protocol",
     "action",
     "targetAddress",
+    "benefactorAddress",
     "asset",
     "amount",
   ],

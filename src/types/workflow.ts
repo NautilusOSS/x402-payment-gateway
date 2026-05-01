@@ -20,6 +20,7 @@ export interface ExecuteWorkflowBody {
   protocol: string;
   action: string;
   targetAddress: string;
+  benefactorAddress: string;
   asset: string;
   amount: string;
   /** Base USDC settlement transaction hash (`0x` + 64 hex). */
