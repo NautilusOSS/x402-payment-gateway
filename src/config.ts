@@ -2,8 +2,19 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+const corsOriginRaw = (process.env.CORS_ORIGIN ?? "").trim();
+const corsOriginParts = corsOriginRaw
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+/** When non-empty, only these origins get CORS. When unset/empty, any origin is allowed. */
+const corsAllowedOrigins =
+  corsOriginParts.length > 0 ? corsOriginParts : null;
+
 export const config = {
   port: parseInt(process.env.PORT ?? "3001", 10),
+  corsAllowedOrigins,
   /**
    * KeeperHub app origin (no trailing slash). Defaults to production; override for self-hosted.
    */

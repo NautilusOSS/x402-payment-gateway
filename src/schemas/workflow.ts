@@ -8,6 +8,20 @@ function isAlgorandPublicAddress(value: string): boolean {
   return /^[A-Z2-7]{58}$/i.test(value);
 }
 
+const positiveAppId = z
+  .number()
+  .int()
+  .positive()
+  .refine((n) => Number.isSafeInteger(n), { message: "must be a safe integer" });
+
+/** DorkFi ids from the client; gateway merges into full KeeperHub `triggerData`. */
+export const dorkfiRepayTriggerDataSchema = z.object({
+  marketAppId: positiveAppId,
+  assetId: positiveAppId,
+  poolId: positiveAppId,
+  underlyingAssetId: positiveAppId.optional(),
+});
+
 export const executeWorkflowBodySchema = z.object({
   chain: z.string().min(1, "chain is required"),
   protocol: z.string().min(1, "protocol is required"),
@@ -23,9 +37,11 @@ export const executeWorkflowBodySchema = z.object({
         "benefactorAddress must be a 0x-prefixed EVM address (20 bytes) or a 58-character Algorand public address",
     }),
   asset: z.string().min(1, "asset is required"),
-  /** USD decimal for gateway x402 bounds + payment; overwritten with USDC micro units on the KeeperHub call. */
+  /** USD decimal for gateway x402 bounds + payment; merged into `triggerData.amount` as USDC micro units for KeeperHub. */
   amount: z.string().min(1, "amount is required"),
-  /** Ignored for KeeperHub: the gateway sets `txid` from the settlement tx after payment. */
+  /** DorkFi app / ASA ids; gateway merges with settlement fields into KeeperHub `triggerData`. */
+  triggerData: dorkfiRepayTriggerDataSchema,
+  /** Ignored: gateway sets `triggerData.txid` from the settlement tx after payment. */
   txid: z.string().min(1).optional(),
 });
 

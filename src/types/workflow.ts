@@ -10,21 +10,53 @@ export interface WorkflowDefinition {
   requiredFields: string[];
 }
 
+/** DorkFi ids supplied on the gateway HTTP body under `triggerData` (subset before merge). */
+export type DorkfiRepayTriggerData = {
+  marketAppId: number;
+  assetId: number;
+  poolId: number;
+  underlyingAssetId?: number;
+};
+
 /**
- * JSON body for `POST …/api/mcp/workflows/…/call`.
- * The gateway sets **`amount`** to the settled payment in **USDC minimum units** (integer string, e.g. `"10000"` for $0.01)
- * and **`txid`** to the Base **`transferWithAuthorization`** tx hash.
+ * Full `triggerData` sent to KeeperHub `POST …/api/mcp/workflows/…/call`
+ * (gateway merges settlement + request fields).
+ */
+export type KeeperHubRepayTriggerData = {
+  txid: string;
+  asset: string;
+  chain: string;
+  action: string;
+  /** Settled USDC amount in minimum units (string), e.g. `"100000"`. */
+  amount: string;
+  protocol: string;
+  timestamp: number;
+  triggered: boolean;
+  poolId: number;
+  assetId: number;
+  marketAppId: number;
+  underlyingAssetId?: number;
+  triggeredAt: string;
+  targetAddress: string;
+  benefactorAddress: string;
+};
+
+/**
+ * JSON body for KeeperHub workflow call.
+ * **Root fields** (`txid`, `amount`, `chain`, …) match the legacy spread gateway body so
+ * workflow bindings like `data.amount` resolve; `triggerData` still carries the full merged payload.
  */
 export interface ExecuteWorkflowBody {
+  txid: string;
   chain: string;
   protocol: string;
   action: string;
   targetAddress: string;
   benefactorAddress: string;
   asset: string;
+  /** Settled USDC in minimum units (string), same as x402 settlement. */
   amount: string;
-  /** Base USDC settlement transaction hash (`0x` + 64 hex). */
-  txid: string;
+  triggerData: KeeperHubRepayTriggerData;
 }
 
 export interface ExecuteWorkflowResponse {

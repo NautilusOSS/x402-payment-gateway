@@ -1,6 +1,8 @@
+import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import pino from "pino";
 import pinoHttp from "pino-http";
+import { config } from "./config";
 import { HttpError } from "./errors";
 import { healthRouter } from "./routes/health";
 import { workflowsRouter } from "./routes/workflows";
@@ -8,6 +10,14 @@ import { workflowsRouter } from "./routes/workflows";
 const logger = pino({ level: process.env.LOG_LEVEL ?? "info" });
 
 export const app = express();
+
+app.use(
+  cors(
+    config.corsAllowedOrigins === null
+      ? {}
+      : { origin: config.corsAllowedOrigins }
+  )
+);
 
 app.use(
   pinoHttp({

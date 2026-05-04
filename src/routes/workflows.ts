@@ -8,10 +8,8 @@ import {
 import { settleUsdcTransfer } from "../services/usdcSettlement";
 import { resolveKeeperHubApiKey } from "../services/auth";
 import { executeKeeperHubWorkflow } from "../services/keeperhub";
-import type {
-  ExecuteWorkflowBody,
-  WorkflowDefinition,
-} from "../types/workflow";
+import type { ExecuteWorkflowBodyInput } from "../schemas/workflow";
+import type { ExecuteWorkflowBody, WorkflowDefinition } from "../types/workflow";
 import { publicResourceUrlFromRequest } from "../util/resourceUrl";
 import { resolveGatewayPaymentAmount } from "../util/usdcAmount";
 
@@ -32,7 +30,7 @@ const SIMPLE_WORKFLOW: WorkflowDefinition = {
   id: "simple-workflow",
   name: "Simple Workflow",
   description:
-    "Listed slug `simple-workflow` on KeeperHub. The gateway passes `txid` (settlement tx) and `amount` (paid USDC in minimum units) into the KeeperHub call body.",
+    "Listed slug on KeeperHub. The gateway POST body uses `triggerData` with settlement `txid`, paid `amount` (USDC micro units), timestamps, addresses, and DorkFi ids from the client `triggerData` subset.",
   paymentMinUsd: "0.01",
   paymentMaxUsd: "1.00",
   requiredFields: [
@@ -43,8 +41,49 @@ const SIMPLE_WORKFLOW: WorkflowDefinition = {
     "benefactorAddress",
     "asset",
     "amount",
+    "triggerData",
   ],
 };
+
+function buildKeeperHubExecuteBody(
+  parsed: ExecuteWorkflowBodyInput,
+  settlementTx: `0x${string}`,
+  paymentMicroUnits: string,
+): ExecuteWorkflowBody {
+  const ext = parsed.triggerData;
+  const now = Date.now();
+  const triggeredAt = new Date(now).toISOString();
+  const triggerData: ExecuteWorkflowBody["triggerData"] = {
+    txid: settlementTx,
+    asset: parsed.asset,
+    chain: parsed.chain,
+    action: parsed.action,
+    amount: paymentMicroUnits,
+    protocol: parsed.protocol,
+    timestamp: now,
+    triggered: true,
+    poolId: ext.poolId,
+    assetId: ext.assetId,
+    marketAppId: ext.marketAppId,
+    triggeredAt,
+    targetAddress: parsed.targetAddress,
+    benefactorAddress: parsed.benefactorAddress,
+  };
+  if (ext.underlyingAssetId !== undefined) {
+    triggerData.underlyingAssetId = ext.underlyingAssetId;
+  }
+  return {
+    txid: settlementTx,
+    chain: parsed.chain,
+    protocol: parsed.protocol,
+    action: parsed.action,
+    targetAddress: parsed.targetAddress,
+    benefactorAddress: parsed.benefactorAddress,
+    asset: parsed.asset,
+    amount: paymentMicroUnits,
+    triggerData,
+  };
+}
 
 export const workflowsRouter = Router();
 
@@ -166,12 +205,11 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
     const keeperHubApiKey = await resolveKeeperHubApiKey(
       req.header("authorization")
     );
-    /** KeeperHub body: `txid` = settlement tx; `amount` = paid USDC in minimum units (matches x402 settlement). */
-    const khBody: ExecuteWorkflowBody = {
-      ...parsed.data,
-      amount: paymentMicroUnits,
-      txid: settlementTx,
-    };
+    const khBody = buildKeeperHubExecuteBody(
+      parsed.data,
+      settlementTx,
+      paymentMicroUnits,
+    );
     const { executionId } = await executeKeeperHubWorkflow(
       config.keeperHubSimpleWorkflowRef,
       khBody,
