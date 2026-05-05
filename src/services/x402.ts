@@ -59,7 +59,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 function decimalString(v: unknown): string {
   if (typeof v === "bigint") return v.toString();
   if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v).toString();
-  return String(v ?? "").trim();
+  if (typeof v === "string") return v.trim();
+  if (v === null || v === undefined) return "";
+  return "";
 }
 
 /** Nonces consumed after successful on-chain settlement (or call {@link recordSettlementNonce}). */

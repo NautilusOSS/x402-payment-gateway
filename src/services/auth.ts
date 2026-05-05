@@ -24,9 +24,9 @@ export function keeperHubKeyFromRequest(
  * - Validate Bearer JWT/session with your identity provider.
  * - Map user or org to a stored KeeperHub API key (never use DEFAULT_KEEPERHUB_API_KEY in production).
  */
-export async function resolveKeeperHubApiKey(
+export function resolveKeeperHubApiKey(
   authHeader: string | undefined
-): Promise<string> {
+): string {
   const key = keeperHubKeyFromRequest(authHeader);
   if (key) {
     return key;

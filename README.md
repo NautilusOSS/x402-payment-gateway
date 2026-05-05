@@ -18,7 +18,7 @@ The server listens on `PORT` (default **3001**). See [`.env.example`](./.env.exa
 | Command           | Description                          |
 | ----------------- | ------------------------------------ |
 | `npm run dev`     | Run with `tsx watch` (hot reload)    |
-| `npm run lint`    | ESLint (`src/`, `test/`)             |
+| `npm run lint`    | ESLint, type-aware (`tsconfig.eslint.json`) |
 | `npm run build`   | Compile TypeScript to `dist/`        |
 | `npm start`       | Run compiled `dist/index.js`         |
 | `npm test`        | Run Vitest (HTTP tests via supertest)|
@@ -33,6 +33,10 @@ The server listens on `PORT` (default **3001**). See [`.env.example`](./.env.exa
 | `POST` | `/workflows/:workflowId/execute` | Validates body, x402 payment, settlement, KeeperHub call |
 
 Implementation lives under [`src/`](./src/) (`server.ts`, `routes/`, `services/`).
+
+## Lint
+
+`npm run lint` uses **ESLint 9** flat config (`eslint.config.mjs`) with **`typescript-eslint` `recommendedTypeChecked`**, backed by [`tsconfig.eslint.json`](./tsconfig.eslint.json) (includes `src/`, `test/`, and `vitest.config.ts`). Production `tsc` still uses [`tsconfig.json`](./tsconfig.json) (`src/` only).
 
 ## Deployment and ops
 

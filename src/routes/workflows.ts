@@ -202,9 +202,7 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
       return;
     }
 
-    const keeperHubApiKey = await resolveKeeperHubApiKey(
-      req.header("authorization")
-    );
+    const keeperHubApiKey = resolveKeeperHubApiKey(req.header("authorization"));
     const khBody = buildKeeperHubExecuteBody(
       parsed.data,
       settlementTx,
