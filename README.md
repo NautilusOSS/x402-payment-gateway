@@ -18,6 +18,7 @@ The server listens on `PORT` (default **3001**). See [`.env.example`](./.env.exa
 | Command           | Description                          |
 | ----------------- | ------------------------------------ |
 | `npm run dev`     | Run with `tsx watch` (hot reload)    |
+| `npm run lint`    | ESLint (`src/`, `test/`)             |
 | `npm run build`   | Compile TypeScript to `dist/`        |
 | `npm start`       | Run compiled `dist/index.js`         |
 | `npm test`        | Run Vitest (HTTP tests via supertest)|
@@ -39,7 +40,7 @@ Hosted deployment guides (Docker, Ubuntu, AWS App Runner) live in **[`docs/`](./
 
 ## CI
 
-Pull requests and pushes to `main` run **`npm ci`**, **`npm run build`**, and **`npm test`** via [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+Pull requests and pushes to `main` run **`npm ci`**, **`npm run lint`**, **`npm run build`**, and **`npm test`** via [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
 ## Related
 
