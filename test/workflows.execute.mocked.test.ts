@@ -1,0 +1,89 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import request from "supertest";
+import type { Express } from "express";
+import type { VerifiedSettlement } from "../src/services/x402";
+import { loadTestAppWithServiceModules } from "./loadTestApp";
+import { executeSuccessSchema, parseJson } from "./responseSchemas";
+
+const PAY_TO = `0x${"a".repeat(40)}` as const;
+const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
+
+function validExecuteBody() {
+  return {
+    chain: "algorand",
+    protocol: "dorkfi",
+    action: "repay",
+    targetAddress: `0x${"b".repeat(40)}`,
+    benefactorAddress: `0x${"c".repeat(40)}`,
+    asset: "USDC",
+    amount: "0.10",
+    triggerData: {
+      marketAppId: 12_345_678,
+      assetId: 31_566_704,
+      poolId: 12_345_679,
+    },
+  };
+}
+
+function mockVerified(): VerifiedSettlement {
+  return {
+    asset: USDC_BASE,
+    from: `0x${"2".repeat(40)}`,
+    to: PAY_TO,
+    value: 100_000n,
+    validAfter: 0n,
+    validBefore: 9_999_999_999_999n,
+    nonce: `0x${"0".repeat(64)}`,
+    signature: `0x${"3".repeat(130)}`,
+    nonceKey: "test-nonce-key",
+  };
+}
+
+describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
+  let app: Express;
+  let validateSpy: ReturnType<typeof vi.spyOn>;
+  let settleSpy: ReturnType<typeof vi.spyOn>;
+  let executeSpy: ReturnType<typeof vi.spyOn>;
+  let recordSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(async () => {
+    const mod = await loadTestAppWithServiceModules({
+      PORT: "3097",
+      X402_RECEIVING_ADDRESS: PAY_TO,
+      BASE_SETTLEMENT_PRIVATE_KEY: `0x${"1".repeat(64)}`,
+      DEFAULT_KEEPERHUB_API_KEY: "test-keeperhub-key",
+    });
+    app = mod.app;
+    validateSpy = vi
+      .spyOn(mod.x402, "validateX402Payment")
+      .mockResolvedValue({ ok: true, verified: mockVerified() });
+    recordSpy = vi.spyOn(mod.x402, "recordSettlementNonce").mockImplementation(() => {});
+    settleSpy = vi.spyOn(mod.usdcSettlement, "settleUsdcTransfer").mockResolvedValue({
+      transactionHash: `0x${"d".repeat(64)}`,
+    });
+    executeSpy = vi
+      .spyOn(mod.keeperhub, "executeKeeperHubWorkflow")
+      .mockResolvedValue({ executionId: "exec-mocked-1" });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns 200 with executionId when payment and downstream calls succeed", async () => {
+    const res = await request(app)
+      .post("/workflows/simple-workflow/execute")
+      .set("X-PAYMENT", "mock-payment-header")
+      .send(validExecuteBody())
+      .expect(200);
+
+    const body = parseJson(res.body, executeSuccessSchema);
+    expect(body.executionId).toBe("exec-mocked-1");
+    expect(body.settlement.transactionHash).toBe(`0x${"d".repeat(64)}`);
+
+    expect(validateSpy).toHaveBeenCalledTimes(1);
+    expect(settleSpy).toHaveBeenCalledTimes(1);
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    expect(recordSpy).toHaveBeenCalledWith("test-nonce-key");
+  });
+});

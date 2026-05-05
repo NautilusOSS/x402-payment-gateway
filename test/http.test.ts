@@ -1,6 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import request from "supertest";
 import type { Express } from "express";
+import { loadTestApp } from "./loadTestApp";
+import {
+  amountOutOfRangeSchema,
+  healthOkSchema,
+  healthReadySchema,
+  misconfiguredBodySchema,
+  parseJson,
+  paymentRequiredSchema,
+  validationErrorBodySchema,
+  workflowListSchema,
+} from "./responseSchemas";
 
 const PAY_TO = `0x${"a".repeat(40)}`;
 
@@ -21,21 +32,11 @@ function validExecuteBody() {
   };
 }
 
-async function loadApp(env: Record<string, string> = {}): Promise<Express> {
-  vi.resetModules();
-  const merged = { LOG_LEVEL: "silent", ...env };
-  for (const [key, value] of Object.entries(merged)) {
-    process.env[key] = value;
-  }
-  const mod = await import("../src/server.js");
-  return mod.app;
-}
-
 describe("HTTP gateway", () => {
   let app: Express;
 
   beforeEach(async () => {
-    app = await loadApp({
+    app = await loadTestApp({
       PORT: "3099",
       X402_RECEIVING_ADDRESS: PAY_TO,
       BASE_SETTLEMENT_PRIVATE_KEY: `0x${"1".repeat(64)}`,
@@ -44,17 +45,23 @@ describe("HTTP gateway", () => {
 
   it("GET /health returns ok payload", async () => {
     const res = await request(app).get("/health").expect(200);
-    expect(res.body).toEqual({
+    expect(parseJson(res.body, healthOkSchema)).toEqual({
       status: "ok",
       service: "paid-workflow-gateway",
     });
   });
 
+  it("GET /health/ready returns checks object", async () => {
+    const res = await request(app).get("/health/ready").expect(200);
+    const body = parseJson(res.body, healthReadySchema);
+    expect(body.checks.x402PayeeConfigured).toBe(true);
+    expect(body.checks.settlementKeyConfigured).toBe(true);
+  });
+
   it("GET /workflows lists the simple workflow", async () => {
     const res = await request(app).get("/workflows").expect(200);
-    expect(Array.isArray(res.body)).toBe(true);
-    expect(res.body).toHaveLength(1);
-    expect(res.body[0]).toMatchObject({
+    const list = parseJson(res.body, workflowListSchema);
+    expect(list[0]).toMatchObject({
       id: "simple-workflow",
       name: "Simple Workflow",
     });
@@ -65,9 +72,9 @@ describe("HTTP gateway", () => {
       .post("/workflows/simple-workflow/execute")
       .send({ chain: "x" })
       .expect(400);
-    expect(res.body.code).toBe("VALIDATION_ERROR");
-    expect(res.body.error).toBe("Invalid request body");
-    expect(res.body.details).toBeDefined();
+    const body = parseJson(res.body, validationErrorBodySchema);
+    expect(body.error).toBe("Invalid request body");
+    expect(body.details).toBeDefined();
   });
 
   it("POST execute returns 400 when amount is outside workflow USD bounds", async () => {
@@ -75,11 +82,12 @@ describe("HTTP gateway", () => {
       .post("/workflows/simple-workflow/execute")
       .send({ ...validExecuteBody(), amount: "5.00" })
       .expect(400);
-    expect(res.body.code).toBe("AMOUNT_OUT_OF_RANGE");
+    const body = parseJson(res.body, amountOutOfRangeSchema);
+    expect(body.code).toBe("AMOUNT_OUT_OF_RANGE");
   });
 
   it("POST execute returns 503 when X402 payee address is not configured", async () => {
-    const bare = await loadApp({
+    const bare = await loadTestApp({
       PORT: "3098",
       X402_RECEIVING_ADDRESS: "",
       BASE_SETTLEMENT_PRIVATE_KEY: `0x${"2".repeat(64)}`,
@@ -88,7 +96,8 @@ describe("HTTP gateway", () => {
       .post("/workflows/simple-workflow/execute")
       .send(validExecuteBody())
       .expect(503);
-    expect(res.body.code).toBe("MISCONFIGURED");
+    const body = parseJson(res.body, misconfiguredBodySchema);
+    expect(body.code).toBe("MISCONFIGURED");
   });
 
   it("POST execute returns 400 PAYMENT_REQUIRED with x402 accepts when payment header is missing", async () => {
@@ -98,11 +107,12 @@ describe("HTTP gateway", () => {
       .set("X-Forwarded-Proto", "https")
       .send(validExecuteBody())
       .expect(400);
-    expect(res.body.code).toBe("PAYMENT_REQUIRED");
-    expect(res.body.x402Version).toBe(2);
-    expect(res.body.resource?.url).toContain("https://gateway.test/workflows/simple-workflow/execute");
-    expect(Array.isArray(res.body.accepts)).toBe(true);
-    expect(res.body.accepts[0]).toMatchObject({
+    const body = parseJson(res.body, paymentRequiredSchema);
+    expect(body.resource.url).toContain(
+      "https://gateway.test/workflows/simple-workflow/execute",
+    );
+    const first = body.accepts[0];
+    expect(first).toMatchObject({
       scheme: "exact",
       network: "eip155:8453",
       payTo: PAY_TO,

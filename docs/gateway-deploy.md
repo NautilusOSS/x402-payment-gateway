@@ -6,7 +6,7 @@
 
 - **Node ≥ 20**  
 - `npm ci` → `npm run build` → `npm start` (listens on `PORT`, default `3001`)  
-- **Health check:** `GET /health` → `{ "status": "ok", ... }`  
+- **Health:** `GET /health` → `{ "status": "ok", ... }` · readiness metadata: `GET /health/ready` (see [API contract](api-contract.md))  
 - Environment variables: see **`.env.example`**. Production needs at least `X402_RECEIVING_ADDRESS`, `BASE_SETTLEMENT_PRIVATE_KEY`, and either `DEFAULT_KEEPERHUB_API_KEY` or per-request Bearer auth, depending on how you gate KeeperHub.
 
 ## Ubuntu VM

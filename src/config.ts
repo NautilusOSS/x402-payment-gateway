@@ -1,43 +1,105 @@
 import dotenv from "dotenv";
+import { z } from "zod";
 
 dotenv.config();
 
-const corsOriginRaw = (process.env.CORS_ORIGIN ?? "").trim();
-const corsOriginParts = corsOriginRaw
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+const hex40 = /^0x[a-fA-F0-9]{40}$/;
+const hex64 = /^0x[a-fA-F0-9]{64}$/;
 
-/** When non-empty, only these origins get CORS. When unset/empty, any origin is allowed. */
-const corsAllowedOrigins =
-  corsOriginParts.length > 0 ? corsOriginParts : null;
+const EnvSchema = z
+  .object({
+    PORT: z.string().optional(),
+    CORS_ORIGIN: z.string().optional(),
+    KEEPERHUB_BASE_URL: z.string().optional(),
+    DEFAULT_KEEPERHUB_API_KEY: z.string().optional(),
+    KEEPERHUB_SIMPLE_WORKFLOW_ID: z.string().optional(),
+    KEEPERHUB_SIMPLE_WORKFLOW_SLUG: z.string().optional(),
+    X402_RECEIVING_ADDRESS: z.string().optional(),
+    X402_NETWORK: z.string().optional(),
+    BASE_RPC_URL: z.string().optional(),
+    BASE_SETTLEMENT_PRIVATE_KEY: z.string().optional(),
+    WORKFLOW_RATE_LIMIT_PER_MINUTE: z.string().optional(),
+    LOG_LEVEL: z.string().optional(),
+  })
+  .transform((e) => {
+    const portRaw = e.PORT?.trim() ?? "";
+    const portParsed = parseInt(portRaw, 10);
+    const port =
+      portRaw === "" || !Number.isFinite(portParsed) || portParsed <= 0
+        ? 3001
+        : portParsed;
+
+    const corsOriginRaw = (e.CORS_ORIGIN ?? "").trim();
+    const corsOriginParts = corsOriginRaw
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean);
+    const corsAllowedOrigins =
+      corsOriginParts.length > 0 ? corsOriginParts : null;
+
+    const keeperHubBaseUrl =
+      (e.KEEPERHUB_BASE_URL ?? "").trim() || "https://app.keeperhub.com";
+
+    const keeperHubSimpleWorkflowRef =
+      (e.KEEPERHUB_SIMPLE_WORKFLOW_ID ?? "").trim() ||
+      (e.KEEPERHUB_SIMPLE_WORKFLOW_SLUG ?? "").trim() ||
+      "simple-workflow";
+
+    const baseRpcUrl =
+      (e.BASE_RPC_URL ?? "").trim() || "https://mainnet.base.org";
+
+    const rateRaw = (e.WORKFLOW_RATE_LIMIT_PER_MINUTE ?? "").trim();
+    const rateParsed = parseInt(rateRaw, 10);
+    const workflowRateLimitPerMinute =
+      rateRaw !== "" && Number.isFinite(rateParsed) && rateParsed > 0
+        ? rateParsed
+        : null;
+
+    return {
+      port,
+      corsAllowedOrigins,
+      keeperHubBaseUrl,
+      defaultKeeperHubApiKey: e.DEFAULT_KEEPERHUB_API_KEY ?? "",
+      keeperHubSimpleWorkflowRef,
+      x402ReceivingAddress: e.X402_RECEIVING_ADDRESS ?? "",
+      x402Network: (e.X402_NETWORK ?? "").trim() || "base",
+      baseRpcUrl,
+      baseSettlementPrivateKey: e.BASE_SETTLEMENT_PRIVATE_KEY ?? "",
+      workflowRateLimitPerMinute,
+      logLevel: (e.LOG_LEVEL ?? "").trim() || "info",
+    };
+  });
+
+const parsed = EnvSchema.safeParse(process.env);
+if (!parsed.success) {
+  console.error("Invalid environment configuration:", parsed.error.flatten());
+  process.exit(1);
+}
+
+const c = parsed.data;
+
+/** True when x402 payee address is a valid 20-byte hex string (execute path can return PAYMENT_REQUIRED). */
+const x402PayeeConfigured = hex40.test(c.x402ReceivingAddress.trim());
+
+/** True when relayer key format is valid (execute path can attempt settlement). */
+const settlementKeyConfigured = hex64.test(c.baseSettlementPrivateKey.trim());
 
 export const config = {
-  port: parseInt(process.env.PORT ?? "3001", 10),
-  corsAllowedOrigins,
-  /**
-   * KeeperHub app origin (no trailing slash). Defaults to production; override for self-hosted.
-   */
-  keeperHubBaseUrl:
-    (process.env.KEEPERHUB_BASE_URL ?? "").trim() ||
-    "https://app.keeperhub.com",
-  defaultKeeperHubApiKey: process.env.DEFAULT_KEEPERHUB_API_KEY ?? "",
-  /**
-   * KeeperHub workflow reference for `POST …/call`: dashboard **`id`** or **`listedSlug`** (default listed slug
-   * `simple-workflow`). Internal ids are resolved to `listedSlug` via `GET /api/mcp/workflows`.
-   * `KEEPERHUB_SIMPLE_WORKFLOW_ID` overrides `KEEPERHUB_SIMPLE_WORKFLOW_SLUG` when set.
-   */
-  keeperHubSimpleWorkflowRef:
-    (process.env.KEEPERHUB_SIMPLE_WORKFLOW_ID ?? "").trim() ||
-    (process.env.KEEPERHUB_SIMPLE_WORKFLOW_SLUG ?? "").trim() ||
-    "simple-workflow",
-  x402ReceivingAddress: process.env.X402_RECEIVING_ADDRESS ?? "",
-  x402Network: process.env.X402_NETWORK ?? "base",
-  /** Base mainnet HTTPS RPC for USDC settlement txs (relayer pays gas). */
-  baseRpcUrl: process.env.BASE_RPC_URL ?? "https://mainnet.base.org",
-  /**
-   * Hex-encoded private key for the **relayer** wallet that submits `transferWithAuthorization`.
-   * Needs a small ETH balance on Base for gas (USDC moves from payer → payee via EIP-3009).
-   */
-  baseSettlementPrivateKey: process.env.BASE_SETTLEMENT_PRIVATE_KEY ?? "",
+  port: c.port,
+  corsAllowedOrigins: c.corsAllowedOrigins,
+  keeperHubBaseUrl: c.keeperHubBaseUrl,
+  defaultKeeperHubApiKey: c.defaultKeeperHubApiKey,
+  keeperHubSimpleWorkflowRef: c.keeperHubSimpleWorkflowRef,
+  x402ReceivingAddress: c.x402ReceivingAddress,
+  x402Network: c.x402Network,
+  baseRpcUrl: c.baseRpcUrl,
+  baseSettlementPrivateKey: c.baseSettlementPrivateKey,
+  /** Max POST `/workflows/.../execute` requests per IP per minute; `null` = no limit. */
+  workflowRateLimitPerMinute: c.workflowRateLimitPerMinute,
+  logLevel: c.logLevel,
+} as const;
+
+export const readiness = {
+  x402PayeeConfigured,
+  settlementKeyConfigured,
 } as const;

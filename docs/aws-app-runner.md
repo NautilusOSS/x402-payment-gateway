@@ -13,7 +13,7 @@
 5. If you prefer the console instead of a file: **Runtime** = Node.js 22 (or the latest **Node.js 20+** available), **Build command** = `npm ci && npm run build`, **Start command** = `npm start`, **Port** = `8080`.
 6. **Configure service:** pick CPU / memory, **auto deployments** on push if you want them, and a service name.
 7. **Environment variables:** add everything your deployment needs from **`.env.example`** (see [Environment variables on App Runner](#environment-variables-on-app-runner)). For secrets (`BASE_SETTLEMENT_PRIVATE_KEY`, API keys), use **reference values** from [AWS Secrets Manager](https://docs.aws.amazon.com/apprunner/latest/dg/env-variable-secrets.html) or [SSM Parameter Store](https://docs.aws.amazon.com/apprunner/latest/dg/env-variable-ssm.html) rather than plain text.
-8. **Health check:** set the path to **`/health`** (JSON `status: ok`) so unhealthy revisions fail fast.
+8. **Health check:** set the path to **`/health`** (JSON `status: ok`) so unhealthy revisions fail fast. Optionally monitor **`GET /health/ready`** in your own dashboards: it always returns **200** with `checks` booleans for whether x402 payee and settlement private key **look** configured (operators can alert on `false` without failing the App Runner probe).
 9. Create the service and wait for the first deployment. Copy the **default App Runner URL** (`https://xxxxx.us-east-1.awsapprunner.com/`) into **`VITE_GATEWAY_BASE_URL`** on the frontend (no trailing slash). Add that same URL’s **origin** (scheme + host, no path) to **`CORS_ORIGIN`** on the service if you use an allowlist.
 
 ## Option B — Container image (Amazon ECR)

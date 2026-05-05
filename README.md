@@ -29,8 +29,11 @@ The server listens on `PORT` (default **3001**). See [`.env.example`](./.env.exa
 | Method | Path | Notes |
 | ------ | ---- | ----- |
 | `GET` | `/health` | Liveness JSON |
+| `GET` | `/health/ready` | Readiness metadata (`checks` for key env) |
 | `GET` | `/workflows` | Listed workflow definitions |
 | `POST` | `/workflows/:workflowId/execute` | Validates body, x402 payment, settlement, KeeperHub call |
+
+Full request/response notes: **[`docs/api-contract.md`](./docs/api-contract.md)**. Optional **`WORKFLOW_RATE_LIMIT_PER_MINUTE`** env applies a per-IP limit to **`POST /workflows/.../execute`** only.
 
 Implementation lives under [`src/`](./src/) (`server.ts`, `routes/`, `services/`).
 
@@ -50,3 +53,4 @@ Pull requests and pushes to `main` run **`npm ci`**, **`npm run lint`**, **`npm 
 
 - [lendpay-app](https://github.com/NautilusOSS/lendpay-app) — repay wizard UI  
 - [lendpay-gateway-algorand-dorkfi](https://github.com/NautilusOSS/lendpay-gateway-algorand-dorkfi) — on-chain execution path  
+- [lendpay-index](https://github.com/NautilusOSS/lendpay-index) — repo map (`docs/cross-repo.md`)  
