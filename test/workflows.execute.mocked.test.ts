@@ -86,4 +86,37 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(executeSpy).toHaveBeenCalledTimes(1);
     expect(recordSpy).toHaveBeenCalledWith("test-nonce-key");
   });
+
+  it("returns 200 for og-paid-beta-signup using query params and forwards payer to KeeperHub", async () => {
+    const q = new URLSearchParams({
+      email: "user@example.com",
+      discord: "u#1",
+      network: "algorand",
+      projectName: "demo",
+      governanceToken: "ALGO",
+      amount: "0.25",
+    });
+    const res = await request(app)
+      .post(`/workflows/og-paid-beta-signup/execute?${q.toString()}`)
+      .set("X-PAYMENT", "mock-payment-header")
+      .send({})
+      .expect(200);
+
+    const body = parseJson(res.body, executeSuccessSchema);
+    expect(body.workflowId).toBe("og-paid-beta-signup");
+    expect(body.executionId).toBe("exec-mocked-1");
+
+    expect(executeSpy).toHaveBeenCalledWith(
+      "og-paid-beta-signup",
+      expect.objectContaining({
+        action: "og-paid-beta-signup",
+        protocol: "lendpay",
+        triggerData: expect.objectContaining({
+          email: "user@example.com",
+          payerAddress: `0x${"2".repeat(40)}`,
+        }),
+      }),
+      "test-keeperhub-key",
+    );
+  });
 });

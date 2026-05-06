@@ -1,8 +1,10 @@
 import { Router } from "express";
+import { getAddress } from "viem";
 import { config } from "../config";
 import {
   executeWorkflowBodySchema,
   ogBetaSignupExecuteBodySchema,
+  ogPaidBetaSignupQuerySchema,
 } from "../schemas/workflow";
 import {
   recordSettlementNonce,
@@ -14,10 +16,12 @@ import { executeKeeperHubWorkflow } from "../services/keeperhub";
 import type {
   ExecuteWorkflowBodyInput,
   OgBetaSignupExecuteBodyInput,
+  OgPaidBetaSignupQueryInput,
 } from "../schemas/workflow";
 import type {
   ExecuteWorkflowBody,
   OgBetaSignupExecuteBody,
+  OgPaidBetaSignupExecuteBody,
   WorkflowDefinition,
 } from "../types/workflow";
 import { publicResourceUrlFromRequest } from "../util/resourceUrl";
@@ -71,9 +75,27 @@ const OG_BETA_SIGNUP_WORKFLOW: WorkflowDefinition = {
   ],
 };
 
+const OG_PAID_BETA_SIGNUP_WORKFLOW: WorkflowDefinition = {
+  id: "og-paid-beta-signup",
+  name: "OG Paid Beta Signup",
+  description:
+    "KeeperHub signup workflow (variable USDC x402). Pass `email`, `discord`, `network`, `projectName`, `governanceToken`, and `amount` (USD) as **URL query** parameters so they bind to the x402 `resource.url`. The payer’s EVM address comes from the verified x402 payment (`authorization.from`). JSON body is ignored.",
+  paymentMinUsd: "0.01",
+  paymentMaxUsd: "1.00",
+  requiredFields: [
+    "email (query)",
+    "discord (query)",
+    "network (query)",
+    "projectName (query)",
+    "governanceToken (query)",
+    "amount (query, USD)",
+  ],
+};
+
 const WORKFLOW_BY_ID: Record<string, WorkflowDefinition> = {
   [SIMPLE_WORKFLOW.id]: SIMPLE_WORKFLOW,
   [OG_BETA_SIGNUP_WORKFLOW.id]: OG_BETA_SIGNUP_WORKFLOW,
+  [OG_PAID_BETA_SIGNUP_WORKFLOW.id]: OG_PAID_BETA_SIGNUP_WORKFLOW,
 };
 
 /** Placeholder root addresses when the KeeperHub template only reads `triggerData`. */
@@ -86,6 +108,8 @@ function keeperHubRefForWorkflowId(workflowId: string): string {
       return config.keeperHubSimpleWorkflowRef;
     case "og-beta-signup":
       return config.keeperHubOgBetaSignupWorkflowRef;
+    case "og-paid-beta-signup":
+      return config.keeperHubOgPaidBetaSignupWorkflowRef;
     default:
       return "";
   }
@@ -131,6 +155,50 @@ function buildKeeperHubExecuteBody(
   };
 }
 
+function queryObjectFromRequest(originalUrl: string): Record<string, string> {
+  const q = originalUrl.indexOf("?");
+  if (q < 0) {
+    return {};
+  }
+  return Object.fromEntries(
+    new URLSearchParams(originalUrl.slice(q + 1)).entries(),
+  );
+}
+
+function buildOgPaidBetaSignupKeeperHubBody(
+  parsed: OgPaidBetaSignupQueryInput,
+  settlementTx: `0x${string}`,
+  paymentMicroUnits: string,
+  payer: `0x${string}`,
+): OgPaidBetaSignupExecuteBody {
+  const now = Date.now();
+  const triggeredAt = new Date(now).toISOString();
+  const payerNorm = getAddress(payer);
+  return {
+    txid: settlementTx,
+    chain: parsed.network,
+    protocol: "lendpay",
+    action: "og-paid-beta-signup",
+    targetAddress: payerNorm,
+    benefactorAddress: payerNorm,
+    asset: BASE_MAINNET_USDC,
+    amount: paymentMicroUnits,
+    triggerData: {
+      txid: settlementTx,
+      amount: paymentMicroUnits,
+      timestamp: now,
+      triggered: true,
+      triggeredAt,
+      email: parsed.email,
+      discord: parsed.discord,
+      network: parsed.network,
+      projectName: parsed.projectName,
+      governanceToken: parsed.governanceToken,
+      payerAddress: payerNorm,
+    },
+  };
+}
+
 function buildOgBetaSignupKeeperHubBody(
   parsed: OgBetaSignupExecuteBodyInput,
   settlementTx: `0x${string}`,
@@ -165,7 +233,7 @@ function buildOgBetaSignupKeeperHubBody(
 export const workflowsRouter = Router();
 
 workflowsRouter.get("/", (_req, res) => {
-  res.json([SIMPLE_WORKFLOW, OG_BETA_SIGNUP_WORKFLOW]);
+  res.json([SIMPLE_WORKFLOW, OG_BETA_SIGNUP_WORKFLOW, OG_PAID_BETA_SIGNUP_WORKFLOW]);
 });
 
 workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
@@ -180,29 +248,50 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
       return;
     }
 
-    const parsedSimple = executeWorkflowBodySchema.safeParse(req.body);
-    const parsedOgBeta = ogBetaSignupExecuteBodySchema.safeParse(req.body);
+    type ExecuteParsed =
+      | { ok: true; variant: "simple"; data: ExecuteWorkflowBodyInput }
+      | { ok: true; variant: "og-beta"; data: OgBetaSignupExecuteBodyInput }
+      | { ok: true; variant: "og-paid-beta"; data: OgPaidBetaSignupQueryInput }
+      | { ok: false; error: import("zod").ZodError };
 
-    const parsed =
-      workflow.id === "simple-workflow"
-        ? parsedSimple.success
-          ? { ok: true as const, data: parsedSimple.data }
-          : { ok: false as const, error: parsedSimple.error }
-        : parsedOgBeta.success
-          ? { ok: true as const, data: parsedOgBeta.data }
-          : { ok: false as const, error: parsedOgBeta.error };
+    const parsedExecute: ExecuteParsed = (() => {
+      if (workflow.id === "simple-workflow") {
+        const r = executeWorkflowBodySchema.safeParse(req.body);
+        return r.success
+          ? { ok: true, variant: "simple", data: r.data }
+          : { ok: false, error: r.error };
+      }
+      if (workflow.id === "og-beta-signup") {
+        const r = ogBetaSignupExecuteBodySchema.safeParse(req.body);
+        return r.success
+          ? { ok: true, variant: "og-beta", data: r.data }
+          : { ok: false, error: r.error };
+      }
+      if (workflow.id === "og-paid-beta-signup") {
+        const r = ogPaidBetaSignupQuerySchema.safeParse(
+          queryObjectFromRequest(req.originalUrl),
+        );
+        return r.success
+          ? { ok: true, variant: "og-paid-beta", data: r.data }
+          : { ok: false, error: r.error };
+      }
+      throw new Error(`Unhandled workflow: ${workflow.id}`);
+    })();
 
-    if (!parsed.ok) {
-      const issues = parsed.error.flatten();
+    if (!parsedExecute.ok) {
+      const issues = parsedExecute.error.flatten();
       res.status(400).json({
-        error: "Invalid request body",
+        error:
+          workflow.id === "og-paid-beta-signup"
+            ? "Invalid query parameters"
+            : "Invalid request body",
         code: "VALIDATION_ERROR",
         details: issues.fieldErrors,
       });
       return;
     }
 
-    const resolvedPayment = resolveGatewayPaymentAmount(parsed.data.amount, {
+    const resolvedPayment = resolveGatewayPaymentAmount(parsedExecute.data.amount, {
       paymentMinUsd: workflow.paymentMinUsd,
       paymentMaxUsd: workflow.paymentMaxUsd,
     });
@@ -215,6 +304,11 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
     }
 
     const paymentMicroUnits = resolvedPayment.microUnits;
+
+    const resourceUrl =
+      parsedExecute.variant === "og-paid-beta"
+        ? publicResourceUrlFromRequest(req, { includeSortedQuery: true })
+        : publicResourceUrlFromRequest(req);
 
     const paymentHeader =
       req.header("X-PAYMENT")?.trim() ||
@@ -229,8 +323,6 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
         });
         return;
       }
-
-      const resourceUrl = publicResourceUrlFromRequest(req);
 
       res.status(400).json({
         x402Version: 2,
@@ -257,10 +349,13 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
 
     const paymentResult = await validateX402Payment(paymentHeader, {
       expectedAmountMinUnits: paymentMicroUnits,
-      bodyAmountField: parsed.data.amount,
+      bodyAmountField:
+        parsedExecute.variant === "og-paid-beta"
+          ? undefined
+          : parsedExecute.data.amount,
       payTo: config.x402ReceivingAddress.trim(),
       asset: BASE_MAINNET_USDC,
-      resourceUrl: publicResourceUrlFromRequest(req),
+      resourceUrl,
     });
     if (!paymentResult.ok) {
       res.status(402).json({
@@ -309,17 +404,24 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
     }
 
     const khBody =
-      workflow.id === "simple-workflow"
+      parsedExecute.variant === "simple"
         ? buildKeeperHubExecuteBody(
-            parsed.data as ExecuteWorkflowBodyInput,
+            parsedExecute.data,
             settlementTx,
             paymentMicroUnits,
           )
-        : buildOgBetaSignupKeeperHubBody(
-            parsed.data as OgBetaSignupExecuteBodyInput,
-            settlementTx,
-            paymentMicroUnits,
-          );
+        : parsedExecute.variant === "og-beta"
+          ? buildOgBetaSignupKeeperHubBody(
+              parsedExecute.data,
+              settlementTx,
+              paymentMicroUnits,
+            )
+          : buildOgPaidBetaSignupKeeperHubBody(
+              parsedExecute.data,
+              settlementTx,
+              paymentMicroUnits,
+              paymentResult.verified.from,
+            );
     const { executionId } = await executeKeeperHubWorkflow(
       keeperHubRef,
       khBody,

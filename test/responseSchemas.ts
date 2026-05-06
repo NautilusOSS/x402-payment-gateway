@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-export const workflowListSchema = z.tuple([
-  z.object({
-    id: z.literal("simple-workflow"),
-    name: z.literal("Simple Workflow"),
-  }),
-]);
+export const workflowListSchema = z
+  .array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+    }),
+  )
+  .min(1);
 
 export const healthOkSchema = z.object({
   status: z.literal("ok"),

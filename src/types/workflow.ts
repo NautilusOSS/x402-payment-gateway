@@ -73,6 +73,11 @@ export type OgBetaSignupTriggerData = {
   governanceToken: string;
 };
 
+/** `triggerData` for KeeperHub `og-paid-beta-signup` (adds payer from x402 authorization). */
+export type OgPaidBetaSignupTriggerData = OgBetaSignupTriggerData & {
+  payerAddress: string;
+};
+
 /** JSON body for KeeperHub OG beta signup workflow call (same root shape as repay for binding compatibility). */
 export interface OgBetaSignupExecuteBody {
   txid: string;
@@ -86,10 +91,24 @@ export interface OgBetaSignupExecuteBody {
   triggerData: OgBetaSignupTriggerData;
 }
 
+/** KeeperHub call body for `og-paid-beta-signup` (payer in `triggerData` + root addresses). */
+export interface OgPaidBetaSignupExecuteBody {
+  txid: string;
+  chain: string;
+  protocol: string;
+  action: string;
+  targetAddress: string;
+  benefactorAddress: string;
+  asset: string;
+  amount: string;
+  triggerData: OgPaidBetaSignupTriggerData;
+}
+
 /** Payload accepted by `POST …/api/mcp/workflows/{slug}/call` for supported gateway workflows. */
 export type KeeperHubWorkflowCallBody =
   | ExecuteWorkflowBody
-  | OgBetaSignupExecuteBody;
+  | OgBetaSignupExecuteBody
+  | OgPaidBetaSignupExecuteBody;
 
 export interface ExecuteWorkflowResponse {
   success: true;

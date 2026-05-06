@@ -58,13 +58,13 @@ describe("HTTP gateway", () => {
     expect(body.checks.settlementKeyConfigured).toBe(true);
   });
 
-  it("GET /workflows lists the simple workflow", async () => {
+  it("GET /workflows lists registered workflows", async () => {
     const res = await request(app).get("/workflows").expect(200);
     const list = parseJson(res.body, workflowListSchema);
-    expect(list[0]).toMatchObject({
-      id: "simple-workflow",
-      name: "Simple Workflow",
-    });
+    const ids = new Set(list.map((w) => w.id));
+    expect(ids.has("simple-workflow")).toBe(true);
+    expect(ids.has("og-beta-signup")).toBe(true);
+    expect(ids.has("og-paid-beta-signup")).toBe(true);
   });
 
   it("POST /workflows/:id/execute returns 400 for invalid body", async () => {
@@ -117,5 +117,40 @@ describe("HTTP gateway", () => {
       network: "eip155:8453",
       payTo: PAY_TO,
     });
+  });
+
+  it("POST og-paid-beta-signup returns 400 when query params are invalid", async () => {
+    const res = await request(app)
+      .post("/workflows/og-paid-beta-signup/execute")
+      .send({})
+      .expect(400);
+    const body = parseJson(res.body, validationErrorBodySchema);
+    expect(body.error).toBe("Invalid query parameters");
+    expect(body.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("POST og-paid-beta-signup PAYMENT_REQUIRED resource url includes sorted query", async () => {
+    const q = new URLSearchParams({
+      zebra: "2",
+      apple: "1",
+      email: "user@example.com",
+      discord: "u#1",
+      network: "algorand",
+      projectName: "demo",
+      governanceToken: "ALGO",
+      amount: "0.05",
+    });
+    const res = await request(app)
+      .post(`/workflows/og-paid-beta-signup/execute?${q.toString()}`)
+      .set("Host", "gateway.test")
+      .set("X-Forwarded-Proto", "https")
+      .send({})
+      .expect(400);
+    const body = parseJson(res.body, paymentRequiredSchema);
+    const url = body.resource.url;
+    expect(url.startsWith("https://gateway.test/workflows/og-paid-beta-signup/execute?")).toBe(
+      true,
+    );
+    expect(url.indexOf("apple=1")).toBeLessThan(url.indexOf("zebra=2"));
   });
 });
