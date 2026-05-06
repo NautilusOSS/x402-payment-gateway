@@ -123,6 +123,7 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
   it("returns 200 for lendpay-paid-beta-signup using query params and forwards payer to KeeperHub", async () => {
     const algo58 = "C".repeat(58);
     const q = new URLSearchParams({
+      email: "user@example.com",
       discord: "u#1",
       telegram: "@tg",
       baseAddress: `0x${"e".repeat(40)}`,
@@ -146,6 +147,7 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
         protocol: "lendpay",
         chain: "eip155:8453",
         triggerData: expect.objectContaining({
+          email: "user@example.com",
           discord: "u#1",
           telegram: "@tg",
           algorandAddress: algo58,

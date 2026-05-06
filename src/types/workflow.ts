@@ -104,13 +104,14 @@ export interface OgPaidBetaSignupExecuteBody {
   triggerData: OgPaidBetaSignupTriggerData;
 }
 
-/** `triggerData` for KeeperHub `lendpay-paid-beta-signup` (payer from x402 + signup addresses). */
+/** `triggerData` for KeeperHub `lendpay-paid-beta-signup` (payer from x402 + signup fields). */
 export type LendpayPaidBetaSignupTriggerData = {
   txid: string;
   amount: string;
   timestamp: number;
   triggered: boolean;
   triggeredAt: string;
+  email: string;
   discord: string;
   telegram: string;
   baseAddress: string;

@@ -99,10 +99,11 @@ const LENDPAY_PAID_BETA_SIGNUP_WORKFLOW: WorkflowDefinition = {
   id: "lendpay-paid-beta-signup",
   name: "Lendpay Paid Beta Signup",
   description:
-    "KeeperHub signup workflow (variable USDC x402 on Base). Pass `discord`, `telegram`, `baseAddress`, `algorandAddress`, and `amount` (USD) as **URL query** parameters so they bind to the x402 `resource.url`. The payer’s EVM address comes from the verified x402 payment (`authorization.from`). JSON body is ignored.",
+    "KeeperHub signup workflow (variable USDC x402 on Base). Pass `email`, `discord`, `telegram`, `baseAddress`, `algorandAddress`, and `amount` (USD) as **URL query** parameters so they bind to the x402 `resource.url`. The payer’s EVM address comes from the verified x402 payment (`authorization.from`). JSON body is ignored.",
   paymentMinUsd: "0.01",
   paymentMaxUsd: "1.00",
   requiredFields: [
+    "email (query)",
     "discord (query)",
     "telegram (query)",
     "baseAddress (query)",
@@ -212,6 +213,7 @@ function buildLendpayPaidBetaSignupKeeperHubBody(
       timestamp: now,
       triggered: true,
       triggeredAt,
+      email: parsed.email,
       discord: parsed.discord,
       telegram: parsed.telegram,
       baseAddress: baseNorm,

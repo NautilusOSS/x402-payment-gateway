@@ -170,6 +170,7 @@ describe("HTTP gateway", () => {
     const q = new URLSearchParams({
       zebra: "2",
       apple: "1",
+      email: "user@example.com",
       discord: "u#1",
       telegram: "@user",
       baseAddress: `0x${"b".repeat(40)}`,

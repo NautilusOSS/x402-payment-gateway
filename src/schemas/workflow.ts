@@ -81,6 +81,7 @@ export type OgPaidBetaSignupQueryInput = z.infer<typeof ogPaidBetaSignupQuerySch
  * {@link ogPaidBetaSignupQuerySchema}).
  */
 export const lendpayPaidBetaSignupQuerySchema = z.object({
+  email: z.string().trim().email("email must be a valid address"),
   discord: z.string().trim().min(1, "discord is required"),
   telegram: z.string().trim().min(1, "telegram is required"),
   baseAddress: z
