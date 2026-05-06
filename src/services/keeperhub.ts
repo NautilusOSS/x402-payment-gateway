@@ -31,6 +31,25 @@ function fingerprintApiKey(apiKey: string): string {
   return createHash("sha256").update(apiKey.trim()).digest("hex");
 }
 
+function catalogRowFromItem(raw: unknown): CatalogRow | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const o = raw as Record<string, unknown>;
+  const slugRaw =
+    (typeof o.listedSlug === "string" && o.listedSlug) ||
+    (typeof o.slug === "string" && o.slug) ||
+    "";
+  if (!slugRaw) {
+    return null;
+  }
+  const idRaw =
+    (typeof o.id === "string" && o.id) ||
+    (typeof o.workflowId === "string" && o.workflowId) ||
+    slugRaw;
+  return { id: idRaw, listedSlug: slugRaw };
+}
+
 async function fetchWorkflowCatalogRows(apiKey: string): Promise<CatalogRow[]> {
   const base = normalizeBaseUrl(config.keeperHubBaseUrl.trim());
   const fp = fingerprintApiKey(apiKey);
@@ -42,6 +61,7 @@ async function fetchWorkflowCatalogRows(apiKey: string): Promise<CatalogRow[]> {
   const rows: CatalogRow[] = [];
   let page = 1;
   const limit = 50;
+  let hadSuccessfulPage = false;
 
   for (;;) {
     const url = `${base}/api/mcp/workflows?page=${page}&limit=${limit}`;
@@ -55,15 +75,13 @@ async function fetchWorkflowCatalogRows(apiKey: string): Promise<CatalogRow[]> {
     if (!res.ok) {
       break;
     }
+    hadSuccessfulPage = true;
     const data = (await res.json()) as ListResponse;
     const items = Array.isArray(data.items) ? data.items : [];
     for (const raw of items) {
-      if (!raw || typeof raw !== "object") continue;
-      const o = raw as Record<string, unknown>;
-      const id = typeof o.id === "string" ? o.id : "";
-      const listedSlug = typeof o.listedSlug === "string" ? o.listedSlug : "";
-      if (id && listedSlug) {
-        rows.push({ id, listedSlug });
+      const row = catalogRowFromItem(raw);
+      if (row) {
+        rows.push(row);
       }
     }
     const total = typeof data.total === "number" ? data.total : rows.length;
@@ -73,7 +91,9 @@ async function fetchWorkflowCatalogRows(apiKey: string): Promise<CatalogRow[]> {
     page += 1;
   }
 
-  catalogCache = { fp, expiry: now + CATALOG_TTL_MS, rows };
+  if (hadSuccessfulPage) {
+    catalogCache = { fp, expiry: now + CATALOG_TTL_MS, rows };
+  }
   return rows;
 }
 
@@ -170,7 +190,11 @@ export async function executeKeeperHubWorkflow(
   }
 
   if (!res.ok) {
-    const msg = extractErrorMessage(json, text, res.status);
+    let msg = extractErrorMessage(json, text, res.status);
+    if (msg.toLowerCase().includes("workflow not found")) {
+      msg +=
+        " — That slug is not listed for this KeeperHub API key. Create or list the workflow on KeeperHub, then set the matching KEEPERHUB_*_WORKFLOW_SLUG (or _WORKFLOW_ID, resolved via GET /api/mcp/workflows) for this gateway route.";
+    }
     throw new HttpError(
       res.status >= 400 && res.status < 500 ? res.status : 502,
       `KeeperHub workflow call failed: ${msg}`,
