@@ -104,11 +104,39 @@ export interface OgPaidBetaSignupExecuteBody {
   triggerData: OgPaidBetaSignupTriggerData;
 }
 
+/** `triggerData` for KeeperHub `lendpay-paid-beta-signup` (payer from x402 + signup addresses). */
+export type LendpayPaidBetaSignupTriggerData = {
+  txid: string;
+  amount: string;
+  timestamp: number;
+  triggered: boolean;
+  triggeredAt: string;
+  discord: string;
+  telegram: string;
+  baseAddress: string;
+  algorandAddress: string;
+  payerAddress: string;
+};
+
+/** KeeperHub call body for `lendpay-paid-beta-signup`. */
+export interface LendpayPaidBetaSignupExecuteBody {
+  txid: string;
+  chain: string;
+  protocol: string;
+  action: string;
+  targetAddress: string;
+  benefactorAddress: string;
+  asset: string;
+  amount: string;
+  triggerData: LendpayPaidBetaSignupTriggerData;
+}
+
 /** Payload accepted by `POST …/api/mcp/workflows/{slug}/call` for supported gateway workflows. */
 export type KeeperHubWorkflowCallBody =
   | ExecuteWorkflowBody
   | OgBetaSignupExecuteBody
-  | OgPaidBetaSignupExecuteBody;
+  | OgPaidBetaSignupExecuteBody
+  | LendpayPaidBetaSignupExecuteBody;
 
 export interface ExecuteWorkflowResponse {
   success: true;

@@ -75,3 +75,28 @@ export const ogPaidBetaSignupQuerySchema = z.object({
 });
 
 export type OgPaidBetaSignupQueryInput = z.infer<typeof ogPaidBetaSignupQuerySchema>;
+
+/**
+ * Lendpay paid beta signup: query parameters bind to the x402 `resource.url` (same pattern as
+ * {@link ogPaidBetaSignupQuerySchema}).
+ */
+export const lendpayPaidBetaSignupQuerySchema = z.object({
+  discord: z.string().trim().min(1, "discord is required"),
+  telegram: z.string().trim().min(1, "telegram is required"),
+  baseAddress: z
+    .string()
+    .trim()
+    .regex(/^0x[a-fA-F0-9]{40}$/, "baseAddress must be a valid 0x-prefixed address"),
+  algorandAddress: z
+    .string()
+    .trim()
+    .min(1, "algorandAddress is required")
+    .refine((v) => isAlgorandPublicAddress(v), {
+      message: "algorandAddress must be a 58-character Algorand public address",
+    }),
+  amount: z.string().min(1, "amount is required"),
+});
+
+export type LendpayPaidBetaSignupQueryInput = z.infer<
+  typeof lendpayPaidBetaSignupQuerySchema
+>;

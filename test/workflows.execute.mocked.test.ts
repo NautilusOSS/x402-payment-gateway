@@ -119,4 +119,40 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
       "test-keeperhub-key",
     );
   });
+
+  it("returns 200 for lendpay-paid-beta-signup using query params and forwards payer to KeeperHub", async () => {
+    const algo58 = "C".repeat(58);
+    const q = new URLSearchParams({
+      discord: "u#1",
+      telegram: "@tg",
+      baseAddress: `0x${"e".repeat(40)}`,
+      algorandAddress: algo58,
+      amount: "0.25",
+    });
+    const res = await request(app)
+      .post(`/workflows/lendpay-paid-beta-signup/execute?${q.toString()}`)
+      .set("X-PAYMENT", "mock-payment-header")
+      .send({})
+      .expect(200);
+
+    const body = parseJson(res.body, executeSuccessSchema);
+    expect(body.workflowId).toBe("lendpay-paid-beta-signup");
+    expect(body.executionId).toBe("exec-mocked-1");
+
+    expect(executeSpy).toHaveBeenCalledWith(
+      "lendpay-paid-beta-signup",
+      expect.objectContaining({
+        action: "lendpay-paid-beta-signup",
+        protocol: "lendpay",
+        chain: "eip155:8453",
+        triggerData: expect.objectContaining({
+          discord: "u#1",
+          telegram: "@tg",
+          algorandAddress: algo58,
+          payerAddress: `0x${"2".repeat(40)}`,
+        }),
+      }),
+      "test-keeperhub-key",
+    );
+  });
 });

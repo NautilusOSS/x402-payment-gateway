@@ -65,6 +65,7 @@ describe("HTTP gateway", () => {
     expect(ids.has("simple-workflow")).toBe(true);
     expect(ids.has("og-beta-signup")).toBe(true);
     expect(ids.has("og-paid-beta-signup")).toBe(true);
+    expect(ids.has("lendpay-paid-beta-signup")).toBe(true);
   });
 
   it("POST /workflows/:id/execute returns 400 for invalid body", async () => {
@@ -151,6 +152,41 @@ describe("HTTP gateway", () => {
     expect(url.startsWith("https://gateway.test/workflows/og-paid-beta-signup/execute?")).toBe(
       true,
     );
+    expect(url.indexOf("apple=1")).toBeLessThan(url.indexOf("zebra=2"));
+  });
+
+  it("POST lendpay-paid-beta-signup returns 400 when query params are invalid", async () => {
+    const res = await request(app)
+      .post("/workflows/lendpay-paid-beta-signup/execute")
+      .send({})
+      .expect(400);
+    const body = parseJson(res.body, validationErrorBodySchema);
+    expect(body.error).toBe("Invalid query parameters");
+    expect(body.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("POST lendpay-paid-beta-signup PAYMENT_REQUIRED resource url includes sorted query", async () => {
+    const algo58 = "A".repeat(58);
+    const q = new URLSearchParams({
+      zebra: "2",
+      apple: "1",
+      discord: "u#1",
+      telegram: "@user",
+      baseAddress: `0x${"b".repeat(40)}`,
+      algorandAddress: algo58,
+      amount: "0.05",
+    });
+    const res = await request(app)
+      .post(`/workflows/lendpay-paid-beta-signup/execute?${q.toString()}`)
+      .set("Host", "gateway.test")
+      .set("X-Forwarded-Proto", "https")
+      .send({})
+      .expect(400);
+    const body = parseJson(res.body, paymentRequiredSchema);
+    const url = body.resource.url;
+    expect(
+      url.startsWith("https://gateway.test/workflows/lendpay-paid-beta-signup/execute?"),
+    ).toBe(true);
     expect(url.indexOf("apple=1")).toBeLessThan(url.indexOf("zebra=2"));
   });
 });
