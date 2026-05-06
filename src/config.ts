@@ -14,6 +14,8 @@ const EnvSchema = z
     DEFAULT_KEEPERHUB_API_KEY: z.string().optional(),
     KEEPERHUB_SIMPLE_WORKFLOW_ID: z.string().optional(),
     KEEPERHUB_SIMPLE_WORKFLOW_SLUG: z.string().optional(),
+    KEEPERHUB_OG_BETA_SIGNUP_WORKFLOW_ID: z.string().optional(),
+    KEEPERHUB_OG_BETA_SIGNUP_WORKFLOW_SLUG: z.string().optional(),
     X402_RECEIVING_ADDRESS: z.string().optional(),
     X402_NETWORK: z.string().optional(),
     BASE_RPC_URL: z.string().optional(),
@@ -45,6 +47,11 @@ const EnvSchema = z
       (e.KEEPERHUB_SIMPLE_WORKFLOW_SLUG ?? "").trim() ||
       "simple-workflow";
 
+    const keeperHubOgBetaSignupWorkflowRef =
+      (e.KEEPERHUB_OG_BETA_SIGNUP_WORKFLOW_ID ?? "").trim() ||
+      (e.KEEPERHUB_OG_BETA_SIGNUP_WORKFLOW_SLUG ?? "").trim() ||
+      "og-beta-signup";
+
     const baseRpcUrl =
       (e.BASE_RPC_URL ?? "").trim() || "https://mainnet.base.org";
 
@@ -61,6 +68,7 @@ const EnvSchema = z
       keeperHubBaseUrl,
       defaultKeeperHubApiKey: e.DEFAULT_KEEPERHUB_API_KEY ?? "",
       keeperHubSimpleWorkflowRef,
+      keeperHubOgBetaSignupWorkflowRef,
       x402ReceivingAddress: e.X402_RECEIVING_ADDRESS ?? "",
       x402Network: (e.X402_NETWORK ?? "").trim() || "base",
       baseRpcUrl,
@@ -90,6 +98,7 @@ export const config = {
   keeperHubBaseUrl: c.keeperHubBaseUrl,
   defaultKeeperHubApiKey: c.defaultKeeperHubApiKey,
   keeperHubSimpleWorkflowRef: c.keeperHubSimpleWorkflowRef,
+  keeperHubOgBetaSignupWorkflowRef: c.keeperHubOgBetaSignupWorkflowRef,
   x402ReceivingAddress: c.x402ReceivingAddress,
   x402Network: c.x402Network,
   baseRpcUrl: c.baseRpcUrl,

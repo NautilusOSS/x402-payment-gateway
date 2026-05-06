@@ -46,3 +46,17 @@ export const executeWorkflowBodySchema = z.object({
 });
 
 export type ExecuteWorkflowBodyInput = z.infer<typeof executeWorkflowBodySchema>;
+
+/** OG beta signup: paid amount (USD string) plus signup fields; settlement fills `txid` / micro `amount` on the wire. */
+export const ogBetaSignupExecuteBodySchema = z.object({
+  email: z.string().trim().email("email must be a valid address"),
+  discord: z.string().trim().min(1, "discord is required"),
+  network: z.string().trim().min(1, "network is required"),
+  projectName: z.string().trim().min(1, "projectName is required"),
+  governanceToken: z.string().trim().min(1, "governanceToken is required"),
+  amount: z.string().min(1, "amount is required"),
+});
+
+export type OgBetaSignupExecuteBodyInput = z.infer<
+  typeof ogBetaSignupExecuteBodySchema
+>;

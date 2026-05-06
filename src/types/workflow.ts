@@ -59,6 +59,38 @@ export interface ExecuteWorkflowBody {
   triggerData: KeeperHubRepayTriggerData;
 }
 
+/** `triggerData` for KeeperHub `og-beta-signup` (gateway merges settlement + signup fields). */
+export type OgBetaSignupTriggerData = {
+  txid: string;
+  amount: string;
+  timestamp: number;
+  triggered: boolean;
+  triggeredAt: string;
+  email: string;
+  discord: string;
+  network: string;
+  projectName: string;
+  governanceToken: string;
+};
+
+/** JSON body for KeeperHub OG beta signup workflow call (same root shape as repay for binding compatibility). */
+export interface OgBetaSignupExecuteBody {
+  txid: string;
+  chain: string;
+  protocol: string;
+  action: string;
+  targetAddress: string;
+  benefactorAddress: string;
+  asset: string;
+  amount: string;
+  triggerData: OgBetaSignupTriggerData;
+}
+
+/** Payload accepted by `POST …/api/mcp/workflows/{slug}/call` for supported gateway workflows. */
+export type KeeperHubWorkflowCallBody =
+  | ExecuteWorkflowBody
+  | OgBetaSignupExecuteBody;
+
 export interface ExecuteWorkflowResponse {
   success: true;
   workflowId: string;

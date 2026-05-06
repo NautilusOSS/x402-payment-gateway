@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { config } from "../config";
 import { HttpError } from "../errors";
-import type { ExecuteWorkflowBody } from "../types/workflow";
+import type { KeeperHubWorkflowCallBody } from "../types/workflow";
 
 function normalizeBaseUrl(url: string): string {
   return url.replace(/\/+$/, "");
@@ -118,7 +118,7 @@ export async function resolveMcpCallListedSlug(
  */
 export async function executeKeeperHubWorkflow(
   workflowRef: string,
-  body: ExecuteWorkflowBody,
+  body: KeeperHubWorkflowCallBody,
   keeperHubApiKey: string
 ): Promise<{ executionId: string }> {
   const base = config.keeperHubBaseUrl.trim();

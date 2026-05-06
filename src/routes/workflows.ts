@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { config } from "../config";
-import { executeWorkflowBodySchema } from "../schemas/workflow";
+import {
+  executeWorkflowBodySchema,
+  ogBetaSignupExecuteBodySchema,
+} from "../schemas/workflow";
 import {
   recordSettlementNonce,
   validateX402Payment,
@@ -8,8 +11,15 @@ import {
 import { settleUsdcTransfer } from "../services/usdcSettlement";
 import { resolveKeeperHubApiKey } from "../services/auth";
 import { executeKeeperHubWorkflow } from "../services/keeperhub";
-import type { ExecuteWorkflowBodyInput } from "../schemas/workflow";
-import type { ExecuteWorkflowBody, WorkflowDefinition } from "../types/workflow";
+import type {
+  ExecuteWorkflowBodyInput,
+  OgBetaSignupExecuteBodyInput,
+} from "../schemas/workflow";
+import type {
+  ExecuteWorkflowBody,
+  OgBetaSignupExecuteBody,
+  WorkflowDefinition,
+} from "../types/workflow";
 import { publicResourceUrlFromRequest } from "../util/resourceUrl";
 import { resolveGatewayPaymentAmount } from "../util/usdcAmount";
 
@@ -25,7 +35,6 @@ const USDC_EIP712_DOMAIN = {
   version: "2",
 } as const;
 
-/** Single Lendpay gateway workflow; all `POST /workflows/:workflowId/execute` paths use this. */
 const SIMPLE_WORKFLOW: WorkflowDefinition = {
   id: "simple-workflow",
   name: "Simple Workflow",
@@ -44,6 +53,43 @@ const SIMPLE_WORKFLOW: WorkflowDefinition = {
     "triggerData",
   ],
 };
+
+const OG_BETA_SIGNUP_WORKFLOW: WorkflowDefinition = {
+  id: "og-beta-signup",
+  name: "OG Beta Signup",
+  description:
+    "KeeperHub signup workflow. POST body: `email`, `discord`, `network`, `projectName`, `governanceToken`, and `amount` (USD for x402). Settlement merges into `triggerData`.",
+  paymentMinUsd: "0.01",
+  paymentMaxUsd: "1.00",
+  requiredFields: [
+    "email",
+    "discord",
+    "network",
+    "projectName",
+    "governanceToken",
+    "amount",
+  ],
+};
+
+const WORKFLOW_BY_ID: Record<string, WorkflowDefinition> = {
+  [SIMPLE_WORKFLOW.id]: SIMPLE_WORKFLOW,
+  [OG_BETA_SIGNUP_WORKFLOW.id]: OG_BETA_SIGNUP_WORKFLOW,
+};
+
+/** Placeholder root addresses when the KeeperHub template only reads `triggerData`. */
+const PLACEHOLDER_EVM_ADDRESS =
+  "0x0000000000000000000000000000000000000000" as const;
+
+function keeperHubRefForWorkflowId(workflowId: string): string {
+  switch (workflowId) {
+    case "simple-workflow":
+      return config.keeperHubSimpleWorkflowRef;
+    case "og-beta-signup":
+      return config.keeperHubOgBetaSignupWorkflowRef;
+    default:
+      return "";
+  }
+}
 
 function buildKeeperHubExecuteBody(
   parsed: ExecuteWorkflowBodyInput,
@@ -85,18 +131,68 @@ function buildKeeperHubExecuteBody(
   };
 }
 
+function buildOgBetaSignupKeeperHubBody(
+  parsed: OgBetaSignupExecuteBodyInput,
+  settlementTx: `0x${string}`,
+  paymentMicroUnits: string,
+): OgBetaSignupExecuteBody {
+  const now = Date.now();
+  const triggeredAt = new Date(now).toISOString();
+  return {
+    txid: settlementTx,
+    chain: parsed.network,
+    protocol: "lendpay",
+    action: "og-beta-signup",
+    targetAddress: PLACEHOLDER_EVM_ADDRESS,
+    benefactorAddress: PLACEHOLDER_EVM_ADDRESS,
+    asset: BASE_MAINNET_USDC,
+    amount: paymentMicroUnits,
+    triggerData: {
+      txid: settlementTx,
+      amount: paymentMicroUnits,
+      timestamp: now,
+      triggered: true,
+      triggeredAt,
+      email: parsed.email,
+      discord: parsed.discord,
+      network: parsed.network,
+      projectName: parsed.projectName,
+      governanceToken: parsed.governanceToken,
+    },
+  };
+}
+
 export const workflowsRouter = Router();
 
 workflowsRouter.get("/", (_req, res) => {
-  res.json([SIMPLE_WORKFLOW]);
+  res.json([SIMPLE_WORKFLOW, OG_BETA_SIGNUP_WORKFLOW]);
 });
 
 workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
   try {
-    const workflow = SIMPLE_WORKFLOW;
+    const workflowId = req.params.workflowId?.trim();
+    const workflow = workflowId ? WORKFLOW_BY_ID[workflowId] : undefined;
+    if (!workflow) {
+      res.status(404).json({
+        error: `Unknown workflow: ${workflowId ?? ""}`,
+        code: "WORKFLOW_NOT_FOUND",
+      });
+      return;
+    }
 
-    const parsed = executeWorkflowBodySchema.safeParse(req.body);
-    if (!parsed.success) {
+    const parsedSimple = executeWorkflowBodySchema.safeParse(req.body);
+    const parsedOgBeta = ogBetaSignupExecuteBodySchema.safeParse(req.body);
+
+    const parsed =
+      workflow.id === "simple-workflow"
+        ? parsedSimple.success
+          ? { ok: true as const, data: parsedSimple.data }
+          : { ok: false as const, error: parsedSimple.error }
+        : parsedOgBeta.success
+          ? { ok: true as const, data: parsedOgBeta.data }
+          : { ok: false as const, error: parsedOgBeta.error };
+
+    if (!parsed.ok) {
       const issues = parsed.error.flatten();
       res.status(400).json({
         error: "Invalid request body",
@@ -203,13 +299,29 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
     }
 
     const keeperHubApiKey = resolveKeeperHubApiKey(req.header("authorization"));
-    const khBody = buildKeeperHubExecuteBody(
-      parsed.data,
-      settlementTx,
-      paymentMicroUnits,
-    );
+    const keeperHubRef = keeperHubRefForWorkflowId(workflow.id);
+    if (!keeperHubRef.trim()) {
+      res.status(503).json({
+        error: "Gateway misconfigured: KeeperHub workflow reference is empty.",
+        code: "MISCONFIGURED",
+      });
+      return;
+    }
+
+    const khBody =
+      workflow.id === "simple-workflow"
+        ? buildKeeperHubExecuteBody(
+            parsed.data as ExecuteWorkflowBodyInput,
+            settlementTx,
+            paymentMicroUnits,
+          )
+        : buildOgBetaSignupKeeperHubBody(
+            parsed.data as OgBetaSignupExecuteBodyInput,
+            settlementTx,
+            paymentMicroUnits,
+          );
     const { executionId } = await executeKeeperHubWorkflow(
-      config.keeperHubSimpleWorkflowRef,
+      keeperHubRef,
       khBody,
       keeperHubApiKey
     );
