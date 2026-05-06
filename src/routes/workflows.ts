@@ -60,7 +60,7 @@ const OG_BETA_SIGNUP_WORKFLOW: WorkflowDefinition = {
   description:
     "KeeperHub signup workflow. POST body: `email`, `discord`, `network`, `projectName`, `governanceToken`, and `amount` (USD for x402). Settlement merges into `triggerData`.",
   paymentMinUsd: "0.01",
-  paymentMaxUsd: "1.00",
+  paymentMaxUsd: "0.01",
   requiredFields: [
     "email",
     "discord",
