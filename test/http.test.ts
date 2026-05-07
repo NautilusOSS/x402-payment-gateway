@@ -66,6 +66,15 @@ describe("HTTP gateway", () => {
     expect(ids.has("og-beta-signup")).toBe(true);
     expect(ids.has("og-paid-beta-signup")).toBe(true);
     expect(ids.has("lendpay-paid-beta-signup")).toBe(true);
+    expect(ids.has("claimlayer-paid-claimall")).toBe(true);
+  });
+
+  it("POST /workflows/:id/execute returns 404 for unknown workflow", async () => {
+    const res = await request(app)
+      .post("/workflows/unknown-workflow/execute")
+      .send({})
+      .expect(404);
+    expect(res.body).toMatchObject({ code: "WORKFLOW_NOT_FOUND" });
   });
 
   it("POST /workflows/:id/execute returns 400 for invalid body", async () => {
@@ -189,5 +198,19 @@ describe("HTTP gateway", () => {
       url.startsWith("https://gateway.test/workflows/lendpay-paid-beta-signup/execute?"),
     ).toBe(true);
     expect(url.indexOf("apple=1")).toBeLessThan(url.indexOf("zebra=2"));
+  });
+
+  it("POST claimlayer-paid-claimall returns PAYMENT_REQUIRED with resource URL", async () => {
+    const addr = `0x${"e".repeat(40)}`;
+    const res = await request(app)
+      .post("/workflows/claimlayer-paid-claimall/execute")
+      .set("Host", "gateway.test")
+      .set("X-Forwarded-Proto", "https")
+      .send({ address: addr, amount: "0.10" })
+      .expect(400);
+    const body = parseJson(res.body, paymentRequiredSchema);
+    expect(body.resource.url).toBe(
+      "https://gateway.test/workflows/claimlayer-paid-claimall/execute",
+    );
   });
 });

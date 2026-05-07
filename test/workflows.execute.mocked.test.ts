@@ -25,6 +25,13 @@ function validExecuteBody() {
   };
 }
 
+function validClaimlayerBody() {
+  return {
+    address: `0x${"b".repeat(40)}`,
+    amount: "0.10",
+  };
+}
+
 function mockVerified(): VerifiedSettlement {
   return {
     asset: USDC_BASE,
@@ -106,18 +113,19 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(body.workflowId).toBe("og-paid-beta-signup");
     expect(body.executionId).toBe("exec-mocked-1");
 
-    expect(executeSpy).toHaveBeenCalledWith(
-      "og-paid-beta-signup",
-      expect.objectContaining({
-        action: "og-paid-beta-signup",
-        protocol: "lendpay",
-        triggerData: expect.objectContaining({
-          email: "user@example.com",
-          payerAddress: `0x${"2".repeat(40)}`,
-        }),
-      }),
-      "test-keeperhub-key",
-    );
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    const call = executeSpy.mock.calls[0];
+    expect(call?.[0]).toBe("og-paid-beta-signup");
+    expect(call?.[2]).toBe("test-keeperhub-key");
+    const khPayload = call?.[1] as {
+      action: string;
+      protocol: string;
+      triggerData: { email: string; payerAddress: string };
+    };
+    expect(khPayload.action).toBe("og-paid-beta-signup");
+    expect(khPayload.protocol).toBe("lendpay");
+    expect(khPayload.triggerData.email).toBe("user@example.com");
+    expect(khPayload.triggerData.payerAddress).toBe(`0x${"2".repeat(40)}`);
   });
 
   it("returns 200 for lendpay-paid-beta-signup using query params and forwards payer to KeeperHub", async () => {
@@ -140,21 +148,51 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(body.workflowId).toBe("lendpay-paid-beta-signup");
     expect(body.executionId).toBe("exec-mocked-1");
 
-    expect(executeSpy).toHaveBeenCalledWith(
-      "lendpay-paid-beta-signup",
-      expect.objectContaining({
-        action: "lendpay-paid-beta-signup",
-        protocol: "lendpay",
-        chain: "eip155:8453",
-        triggerData: expect.objectContaining({
-          email: "user@example.com",
-          discord: "u#1",
-          telegram: "@tg",
-          algorandAddress: algo58,
-          payerAddress: `0x${"2".repeat(40)}`,
-        }),
-      }),
-      "test-keeperhub-key",
-    );
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    const call = executeSpy.mock.calls[0];
+    expect(call?.[0]).toBe("lendpay-paid-beta-signup");
+    expect(call?.[2]).toBe("test-keeperhub-key");
+    const khPayload = call?.[1] as {
+      action: string;
+      protocol: string;
+      chain: string;
+      triggerData: {
+        email: string;
+        discord: string;
+        telegram: string;
+        algorandAddress: string;
+        payerAddress: string;
+      };
+    };
+    expect(khPayload.action).toBe("lendpay-paid-beta-signup");
+    expect(khPayload.protocol).toBe("lendpay");
+    expect(khPayload.chain).toBe("eip155:8453");
+    expect(khPayload.triggerData.email).toBe("user@example.com");
+    expect(khPayload.triggerData.discord).toBe("u#1");
+    expect(khPayload.triggerData.telegram).toBe("@tg");
+    expect(khPayload.triggerData.algorandAddress).toBe(algo58);
+    expect(khPayload.triggerData.payerAddress).toBe(`0x${"2".repeat(40)}`);
+  });
+
+  it("returns 200 for claimlayer-paid-claimall with address body and KeeperHub ref", async () => {
+    const res = await request(app)
+      .post("/workflows/claimlayer-paid-claimall/execute")
+      .set("X-PAYMENT", "mock-payment-header")
+      .send(validClaimlayerBody())
+      .expect(200);
+
+    const body = parseJson(res.body, executeSuccessSchema);
+    expect(body.workflowId).toBe("claimlayer-paid-claimall");
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    const call = executeSpy.mock.calls[0];
+    expect(call?.[0]).toBe("claimlayer-paid-claimall");
+    expect(call?.[2]).toBe("test-keeperhub-key");
+    const khPayload = call?.[1] as {
+      address: string;
+      triggerData: { address: string };
+    };
+    expect(khPayload.address).toBe(`0x${"b".repeat(40)}`);
+    expect(khPayload.triggerData.address).toBe(`0x${"b".repeat(40)}`);
+    expect(body.executionId).toBe("exec-mocked-1");
   });
 });

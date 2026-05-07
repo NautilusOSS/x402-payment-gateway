@@ -101,3 +101,17 @@ export const lendpayPaidBetaSignupQuerySchema = z.object({
 export type LendpayPaidBetaSignupQueryInput = z.infer<
   typeof lendpayPaidBetaSignupQuerySchema
 >;
+
+export const claimlayerPaidClaimallBodySchema = z.object({
+  address: z
+    .string()
+    .regex(/^0x[a-fA-F0-9]{40}$/, "address must be a valid 0x-prefixed EVM address"),
+  /** USD decimal for gateway x402 bounds + payment; sent to KeeperHub as USDC micro units. */
+  amount: z.string().min(1, "amount is required"),
+  /** Ignored: gateway sets settlement `txid` after payment. */
+  txid: z.string().min(1).optional(),
+});
+
+export type ClaimlayerPaidClaimallBodyInput = z.infer<
+  typeof claimlayerPaidClaimallBodySchema
+>;

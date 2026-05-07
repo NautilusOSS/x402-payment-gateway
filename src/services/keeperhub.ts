@@ -109,7 +109,7 @@ export async function resolveMcpCallListedSlug(
   if (!r) {
     throw new HttpError(
       503,
-      "KeeperHub workflow reference is empty (set KEEPERHUB_SIMPLE_WORKFLOW_ID or KEEPERHUB_SIMPLE_WORKFLOW_SLUG).",
+      "KeeperHub workflow reference is empty (set the matching KEEPERHUB_*_WORKFLOW_ID or KEEPERHUB_*_WORKFLOW_SLUG env for this gateway workflow).",
       "MISCONFIGURED"
     );
   }

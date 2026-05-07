@@ -41,6 +41,26 @@ export type KeeperHubRepayTriggerData = {
   benefactorAddress: string;
 };
 
+/** `triggerData` for KeeperHub `claimlayer-paid-claimall` (gateway merges settlement fields). */
+export type KeeperHubClaimlayerClaimallTriggerData = {
+  txid: string;
+  address: string;
+  amount: string;
+  timestamp: number;
+  triggered: boolean;
+  triggeredAt: string;
+};
+
+/**
+ * JSON body for KeeperHub `claimlayer-paid-claimall` call (root + `triggerData` for bindings).
+ */
+export interface ClaimlayerClaimAllExecuteBody {
+  txid: string;
+  address: string;
+  amount: string;
+  triggerData: KeeperHubClaimlayerClaimallTriggerData;
+}
+
 /**
  * JSON body for KeeperHub workflow call.
  * **Root fields** (`txid`, `amount`, `chain`, …) match the legacy spread gateway body so
@@ -137,7 +157,8 @@ export type KeeperHubWorkflowCallBody =
   | ExecuteWorkflowBody
   | OgBetaSignupExecuteBody
   | OgPaidBetaSignupExecuteBody
-  | LendpayPaidBetaSignupExecuteBody;
+  | LendpayPaidBetaSignupExecuteBody
+  | ClaimlayerClaimAllExecuteBody;
 
 export interface ExecuteWorkflowResponse {
   success: true;

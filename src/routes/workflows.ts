@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getAddress } from "viem";
 import { config } from "../config";
 import {
+  claimlayerPaidClaimallBodySchema,
   executeWorkflowBodySchema,
   lendpayPaidBetaSignupQuerySchema,
   ogBetaSignupExecuteBodySchema,
@@ -15,12 +16,14 @@ import { settleUsdcTransfer } from "../services/usdcSettlement";
 import { resolveKeeperHubApiKey } from "../services/auth";
 import { executeKeeperHubWorkflow } from "../services/keeperhub";
 import type {
+  ClaimlayerPaidClaimallBodyInput,
   ExecuteWorkflowBodyInput,
   LendpayPaidBetaSignupQueryInput,
   OgBetaSignupExecuteBodyInput,
   OgPaidBetaSignupQueryInput,
 } from "../schemas/workflow";
 import type {
+  ClaimlayerClaimAllExecuteBody,
   ExecuteWorkflowBody,
   LendpayPaidBetaSignupExecuteBody,
   OgBetaSignupExecuteBody,
@@ -112,11 +115,22 @@ const LENDPAY_PAID_BETA_SIGNUP_WORKFLOW: WorkflowDefinition = {
   ],
 };
 
+const CLAIMLAYER_PAID_CLAIMALL_WORKFLOW: WorkflowDefinition = {
+  id: "claimlayer-paid-claimall",
+  name: "Claimlayer Paid Claim All",
+  description:
+    "KeeperHub listed workflow `claimlayer-paid-claimall`. Gateway JSON body: `address` (0x + 40 hex) and `amount` (USD decimal within bounds); gateway merges settlement `txid` and USDC micro units into the KeeperHub payload.",
+  paymentMinUsd: "0.01",
+  paymentMaxUsd: "1.00",
+  requiredFields: ["address", "amount"],
+};
+
 const WORKFLOW_BY_ID: Record<string, WorkflowDefinition> = {
   [SIMPLE_WORKFLOW.id]: SIMPLE_WORKFLOW,
   [OG_BETA_SIGNUP_WORKFLOW.id]: OG_BETA_SIGNUP_WORKFLOW,
   [OG_PAID_BETA_SIGNUP_WORKFLOW.id]: OG_PAID_BETA_SIGNUP_WORKFLOW,
   [LENDPAY_PAID_BETA_SIGNUP_WORKFLOW.id]: LENDPAY_PAID_BETA_SIGNUP_WORKFLOW,
+  [CLAIMLAYER_PAID_CLAIMALL_WORKFLOW.id]: CLAIMLAYER_PAID_CLAIMALL_WORKFLOW,
 };
 
 /** Placeholder root addresses when the KeeperHub template only reads `triggerData`. */
@@ -133,6 +147,8 @@ function keeperHubRefForWorkflowId(workflowId: string): string {
       return config.keeperHubOgPaidBetaSignupWorkflowRef;
     case "lendpay-paid-beta-signup":
       return config.keeperHubLendpayPaidBetaSignupWorkflowRef;
+    case "claimlayer-paid-claimall":
+      return config.keeperHubClaimlayerPaidClaimallRef;
     default:
       return "";
   }
@@ -197,7 +213,7 @@ function buildLendpayPaidBetaSignupKeeperHubBody(
   const now = Date.now();
   const triggeredAt = new Date(now).toISOString();
   const payerNorm = getAddress(payer);
-  const baseNorm = getAddress(parsed.baseAddress as `0x${string}`);
+  const baseNorm = getAddress(parsed.baseAddress);
   return {
     txid: settlementTx,
     chain: "eip155:8453",
@@ -288,6 +304,29 @@ function buildOgBetaSignupKeeperHubBody(
   };
 }
 
+function buildClaimlayerKeeperHubExecuteBody(
+  parsed: ClaimlayerPaidClaimallBodyInput,
+  settlementTx: `0x${string}`,
+  paymentMicroUnits: string,
+): ClaimlayerClaimAllExecuteBody {
+  const now = Date.now();
+  const triggeredAt = new Date(now).toISOString();
+  const triggerData: ClaimlayerClaimAllExecuteBody["triggerData"] = {
+    txid: settlementTx,
+    address: parsed.address,
+    amount: paymentMicroUnits,
+    timestamp: now,
+    triggered: true,
+    triggeredAt,
+  };
+  return {
+    txid: settlementTx,
+    address: parsed.address,
+    amount: paymentMicroUnits,
+    triggerData,
+  };
+}
+
 export const workflowsRouter = Router();
 
 workflowsRouter.get("/", (_req, res) => {
@@ -296,6 +335,7 @@ workflowsRouter.get("/", (_req, res) => {
     OG_BETA_SIGNUP_WORKFLOW,
     OG_PAID_BETA_SIGNUP_WORKFLOW,
     LENDPAY_PAID_BETA_SIGNUP_WORKFLOW,
+    CLAIMLAYER_PAID_CLAIMALL_WORKFLOW,
   ]);
 });
 
@@ -316,6 +356,7 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
       | { ok: true; variant: "og-beta"; data: OgBetaSignupExecuteBodyInput }
       | { ok: true; variant: "og-paid-beta"; data: OgPaidBetaSignupQueryInput }
       | { ok: true; variant: "lendpay-paid-beta"; data: LendpayPaidBetaSignupQueryInput }
+      | { ok: true; variant: "claimlayer"; data: ClaimlayerPaidClaimallBodyInput }
       | { ok: false; error: import("zod").ZodError };
 
     const parsedExecute: ExecuteParsed = (() => {
@@ -345,6 +386,12 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
         );
         return r.success
           ? { ok: true, variant: "lendpay-paid-beta", data: r.data }
+          : { ok: false, error: r.error };
+      }
+      if (workflow.id === "claimlayer-paid-claimall") {
+        const r = claimlayerPaidClaimallBodySchema.safeParse(req.body);
+        return r.success
+          ? { ok: true, variant: "claimlayer", data: r.data }
           : { ok: false, error: r.error };
       }
       throw new Error(`Unhandled workflow: ${workflow.id}`);
@@ -498,12 +545,18 @@ workflowsRouter.post("/:workflowId/execute", async (req, res, next) => {
                 paymentMicroUnits,
                 paymentResult.verified.from,
               )
-            : buildLendpayPaidBetaSignupKeeperHubBody(
-                parsedExecute.data,
-                settlementTx,
-                paymentMicroUnits,
-                paymentResult.verified.from,
-              );
+            : parsedExecute.variant === "lendpay-paid-beta"
+              ? buildLendpayPaidBetaSignupKeeperHubBody(
+                  parsedExecute.data,
+                  settlementTx,
+                  paymentMicroUnits,
+                  paymentResult.verified.from,
+                )
+              : buildClaimlayerKeeperHubExecuteBody(
+                  parsedExecute.data,
+                  settlementTx,
+                  paymentMicroUnits,
+                );
     const { executionId } = await executeKeeperHubWorkflow(
       keeperHubRef,
       khBody,

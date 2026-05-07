@@ -35,13 +35,11 @@ Base path in production is typically the App Runner / reverse-proxy origin (no t
 
 ## `GET /workflows`
 
-**200** — JSON array of workflow definitions exposed by this gateway (today a single item).
-
-Each item includes at least: `id`, `name`, `description`, `paymentMinUsd`, `paymentMaxUsd`, `requiredFields`.
+**200** — JSON array of workflow definitions (`id`, `name`, `description`, `paymentMinUsd`, `paymentMaxUsd`, `requiredFields`). Listed workflows include at least: `simple-workflow`, `og-beta-signup`, `og-paid-beta-signup`, `lendpay-paid-beta-signup`, `claimlayer-paid-claimall`.
 
 ## `POST /workflows/:workflowId/execute`
 
-**Path:** `workflowId` is accepted for routing; the gateway currently uses a single internal workflow definition.
+**Path:** `workflowId` must match a listed workflow `id` (see `GET /workflows`). **404** with `code: "WORKFLOW_NOT_FOUND"` if unknown.
 
 **Headers**
 
@@ -49,7 +47,9 @@ Each item includes at least: `id`, `name`, `description`, `paymentMinUsd`, `paym
 - **`X-PAYMENT`** or **`PAYMENT-SIGNATURE`**: x402 v2 payment payload when payment is required / supplied.
 - **`Authorization`**: optional `Bearer <KeeperHub API key>` (else `DEFAULT_KEEPERHUB_API_KEY` from env for dev).
 
-**Body (JSON)** — validated with zod; DorkFi-style `triggerData` uses integer app/ASA ids.
+**Body / parameters** — depends on `workflowId`:
+
+### `simple-workflow` (JSON body)
 
 | Field | Type | Notes |
 | ----- | ---- | ----- |
@@ -62,12 +62,39 @@ Each item includes at least: `id`, `name`, `description`, `paymentMinUsd`, `paym
 | `amount` | string | USD decimal within workflow min/max |
 | `triggerData` | object | `marketAppId`, `assetId`, `poolId` (positive ints); optional `underlyingAssetId` |
 
+### `og-beta-signup` (JSON body)
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `email` | string | valid email |
+| `discord` | string | required |
+| `network` | string | required |
+| `projectName` | string | required |
+| `governanceToken` | string | required |
+| `amount` | string | USD (fixed band for this workflow) |
+
+### `og-paid-beta-signup` (URL query)
+
+Pass **`email`**, **`discord`**, **`network`**, **`projectName`**, **`governanceToken`**, **`amount`** (USD) as query parameters so they bind to the x402 **`resource.url`**. JSON body is ignored; payer EVM address comes from the verified x402 payment.
+
+### `lendpay-paid-beta-signup` (URL query)
+
+Pass **`email`**, **`discord`**, **`telegram`**, **`baseAddress`** (`0x` + 40 hex), **`algorandAddress`** (58-char Algorand), **`amount`** (USD) as query parameters (same x402 `resource.url` pattern as `og-paid-beta-signup`).
+
+### `claimlayer-paid-claimall` (JSON body)
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `address` | string | `0x` + 40 hex (EVM) |
+| `amount` | string | USD decimal within workflow min/max |
+
 **Responses (selection)**
 
 | Status | `code` (when present) | Meaning |
 | ------ | -------------------- | ------- |
 | 200 | — | `success`, `workflowId`, `executionId`, `status: "submitted"`, `settlement` |
-| 400 | `VALIDATION_ERROR` | Body failed zod; `details.fieldErrors` |
+| 404 | `WORKFLOW_NOT_FOUND` | Unknown `workflowId` |
+| 400 | `VALIDATION_ERROR` | Body or query failed validation; `details.fieldErrors` |
 | 400 | `AMOUNT_OUT_OF_RANGE` | `amount` outside USD bounds |
 | 400 | `PAYMENT_REQUIRED` | Missing payment header; includes `x402Version`, `resource`, `accepts` |
 | 402 | `PAYMENT_INVALID` | x402 verification failed |
