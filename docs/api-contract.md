@@ -95,7 +95,8 @@ Pass **`email`**, **`discord`**, **`telegram`**, **`baseAddress`** (`0x` + 40 he
 | Field | Type | Notes |
 | ----- | ---- | ----- |
 | `paymentAddress` | string | EVM (`0x` + 40 hex) or 58-char Algorand |
-| `targetAddress` | string | EVM (`0x` + 40 hex) or 58-char Algorand |
+| `address` | string | optional; EVM or 58-char Algorand — if present, sent to KeeperHub as `targetAddress` (preferred over body `targetAddress` when both are sent) |
+| `targetAddress` | string | optional if `address` is set; EVM (`0x` + 40 hex) or 58-char Algorand |
 | `chain` | string | chain id or label for the payment leg (e.g. `eip155:8453`) |
 | `targetChain` | string | chain id or label for the claim target |
 | `amount` | string | USD decimal within workflow min/max |

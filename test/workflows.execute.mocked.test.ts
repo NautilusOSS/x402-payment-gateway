@@ -217,6 +217,56 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(body.executionId).toBe("exec-mocked-1");
   });
 
+  it("returns 200 for claimlayer-paid-claimall when only address is sent (maps to KeeperHub targetAddress)", async () => {
+    const algoPay = `${"A".repeat(57)}2`;
+    const algoRecipient = `${"B".repeat(57)}3`;
+    const res = await request(app)
+      .post("/workflows/claimlayer-paid-claimall/execute")
+      .set("X-PAYMENT", "mock-payment-header")
+      .send({
+        paymentAddress: algoPay,
+        address: algoRecipient,
+        chain: "eip155:8453",
+        targetChain: "voi:mainnet",
+        amount: "0.10",
+      })
+      .expect(200);
+
+    parseJson(res.body, executeSuccessSchema);
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    const khPayload = executeSpy.mock.calls[0]?.[1] as {
+      targetAddress: string;
+      triggerData: { targetAddress: string };
+    };
+    expect(khPayload.targetAddress).toBe(algoRecipient);
+    expect(khPayload.triggerData.targetAddress).toBe(algoRecipient);
+  });
+
+  it("prefers address over targetAddress for claimlayer-paid-claimall KeeperHub payload", async () => {
+    const algoRecipient = `${"B".repeat(57)}3`;
+    const evmOther = `0x${"c".repeat(40)}`;
+    const res = await request(app)
+      .post("/workflows/claimlayer-paid-claimall/execute")
+      .set("X-PAYMENT", "mock-payment-header")
+      .send({
+        paymentAddress: `0x${"b".repeat(40)}`,
+        address: algoRecipient,
+        targetAddress: evmOther,
+        chain: "eip155:8453",
+        targetChain: "eip155:1",
+        amount: "0.10",
+      })
+      .expect(200);
+
+    parseJson(res.body, executeSuccessSchema);
+    const khPayload = executeSpy.mock.calls[0]?.[1] as {
+      targetAddress: string;
+      triggerData: { targetAddress: string };
+    };
+    expect(khPayload.targetAddress).toBe(algoRecipient);
+    expect(khPayload.triggerData.targetAddress).toBe(algoRecipient);
+  });
+
   it("returns 200 for claimlayer-paid-claimall with Algorand paymentAddress and targetAddress", async () => {
     const algoA = `${"A".repeat(57)}2`;
     const algoB = `${"B".repeat(57)}3`;

@@ -103,16 +103,30 @@ export type LendpayPaidBetaSignupQueryInput = z.infer<
   typeof lendpayPaidBetaSignupQuerySchema
 >;
 
-export const claimlayerPaidClaimallBodySchema = z.object({
-  paymentAddress: zEvmOrAlgorandAddress("paymentAddress"),
-  targetAddress: zEvmOrAlgorandAddress("targetAddress"),
-  chain: z.string().min(1, "chain is required"),
-  targetChain: z.string().min(1, "targetChain is required"),
-  /** USD decimal for gateway x402 bounds + payment; sent to KeeperHub as USDC micro units. */
-  amount: z.string().min(1, "amount is required"),
-  /** Ignored: gateway sets settlement `txid` after payment. */
-  txid: z.string().min(1).optional(),
-});
+export const claimlayerPaidClaimallBodySchema = z
+  .object({
+    paymentAddress: zEvmOrAlgorandAddress("paymentAddress"),
+    targetAddress: zEvmOrAlgorandAddress("targetAddress").optional(),
+    /**
+     * Optional recipient (e.g. Algorand public address from the client). When set, the gateway
+     * sends this value to KeeperHub as `targetAddress` (and prefers it over body `targetAddress`).
+     */
+    address: zEvmOrAlgorandAddress("address").optional(),
+    chain: z.string().min(1, "chain is required"),
+    targetChain: z.string().min(1, "targetChain is required"),
+    /** USD decimal for gateway x402 bounds + payment; sent to KeeperHub as USDC micro units. */
+    amount: z.string().min(1, "amount is required"),
+    /** Ignored: gateway sets settlement `txid` after payment. */
+    txid: z.string().min(1).optional(),
+  })
+  .refine((d) => d.address !== undefined || d.targetAddress !== undefined, {
+    message: "Either address or targetAddress is required",
+    path: ["address"],
+  })
+  .transform((d) => ({
+    ...d,
+    targetAddress: (d.address ?? d.targetAddress)!,
+  }));
 
 export type ClaimlayerPaidClaimallBodyInput = z.infer<
   typeof claimlayerPaidClaimallBodySchema
