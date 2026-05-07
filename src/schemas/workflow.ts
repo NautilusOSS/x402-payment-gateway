@@ -8,6 +8,15 @@ function isAlgorandPublicAddress(value: string): boolean {
   return /^[A-Z2-7]{58}$/i.test(value);
 }
 
+function zEvmOrAlgorandAddress(fieldName: string) {
+  return z
+    .string()
+    .min(1, `${fieldName} is required`)
+    .refine((v) => isEvmHexAddress(v) || isAlgorandPublicAddress(v), {
+      message: `${fieldName} must be a 0x-prefixed EVM address (20 bytes) or a 58-character Algorand public address`,
+    });
+}
+
 const positiveAppId = z
   .number()
   .int()
@@ -26,16 +35,8 @@ export const executeWorkflowBodySchema = z.object({
   chain: z.string().min(1, "chain is required"),
   protocol: z.string().min(1, "protocol is required"),
   action: z.string().min(1, "action is required"),
-  targetAddress: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{40}$/, "targetAddress must be a valid 0x-prefixed address"),
-  benefactorAddress: z
-    .string()
-    .min(1, "benefactorAddress is required")
-    .refine((v) => isEvmHexAddress(v) || isAlgorandPublicAddress(v), {
-      message:
-        "benefactorAddress must be a 0x-prefixed EVM address (20 bytes) or a 58-character Algorand public address",
-    }),
+  targetAddress: zEvmOrAlgorandAddress("targetAddress"),
+  benefactorAddress: zEvmOrAlgorandAddress("benefactorAddress"),
   asset: z.string().min(1, "asset is required"),
   /** USD decimal for gateway x402 bounds + payment; merged into `triggerData.amount` as USDC micro units for KeeperHub. */
   amount: z.string().min(1, "amount is required"),
@@ -102,13 +103,9 @@ export type LendpayPaidBetaSignupQueryInput = z.infer<
   typeof lendpayPaidBetaSignupQuerySchema
 >;
 
-const evm20Hex = z
-  .string()
-  .regex(/^0x[a-fA-F0-9]{40}$/, "must be a valid 0x-prefixed EVM address (20 bytes)");
-
 export const claimlayerPaidClaimallBodySchema = z.object({
-  paymentAddress: evm20Hex,
-  targetAddress: evm20Hex,
+  paymentAddress: zEvmOrAlgorandAddress("paymentAddress"),
+  targetAddress: zEvmOrAlgorandAddress("targetAddress"),
   chain: z.string().min(1, "chain is required"),
   targetChain: z.string().min(1, "targetChain is required"),
   /** USD decimal for gateway x402 bounds + payment; sent to KeeperHub as USDC micro units. */

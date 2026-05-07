@@ -119,7 +119,7 @@ const CLAIMLAYER_PAID_CLAIMALL_WORKFLOW: WorkflowDefinition = {
   id: "claimlayer-paid-claimall",
   name: "Claimlayer Paid Claim All",
   description:
-    "KeeperHub listed workflow `claimlayer-paid-claimall`. Gateway JSON body: `paymentAddress`, `targetAddress` (`0x` + 40 hex), `chain`, `targetChain`, and `amount` (USD decimal within bounds); gateway merges settlement `txid` and USDC micro units into the KeeperHub payload.",
+    "KeeperHub listed workflow `claimlayer-paid-claimall`. Gateway JSON body: `paymentAddress`, `targetAddress` (EVM `0x` + 40 hex or 58-char Algorand public address), `chain`, `targetChain`, and `amount` (USD decimal within bounds); gateway merges settlement `txid` and USDC micro units into the KeeperHub payload.",
   paymentMinUsd: "0.01",
   paymentMaxUsd: "1.00",
   requiredFields: [

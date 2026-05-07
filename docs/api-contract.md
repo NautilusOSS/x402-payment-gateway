@@ -56,8 +56,8 @@ Base path in production is typically the App Runner / reverse-proxy origin (no t
 | `chain` | string | e.g. `algorand` |
 | `protocol` | string | e.g. `dorkfi` |
 | `action` | string | e.g. `repay` |
-| `targetAddress` | string | `0x` + 40 hex |
-| `benefactorAddress` | string | EVM or 58-char Algorand |
+| `targetAddress` | string | EVM (`0x` + 40 hex) or 58-char Algorand |
+| `benefactorAddress` | string | EVM (`0x` + 40 hex) or 58-char Algorand |
 | `asset` | string | e.g. `USDC` |
 | `amount` | string | USD decimal within workflow min/max |
 | `triggerData` | object | `marketAppId`, `assetId`, `poolId` (positive ints); optional `underlyingAssetId` |
@@ -94,8 +94,8 @@ Pass **`email`**, **`discord`**, **`telegram`**, **`baseAddress`** (`0x` + 40 he
 
 | Field | Type | Notes |
 | ----- | ---- | ----- |
-| `paymentAddress` | string | `0x` + 40 hex (EVM payer / payment signer address) |
-| `targetAddress` | string | `0x` + 40 hex (EVM) |
+| `paymentAddress` | string | EVM (`0x` + 40 hex) or 58-char Algorand |
+| `targetAddress` | string | EVM (`0x` + 40 hex) or 58-char Algorand |
 | `chain` | string | chain id or label for the payment leg (e.g. `eip155:8453`) |
 | `targetChain` | string | chain id or label for the claim target |
 | `amount` | string | USD decimal within workflow min/max |

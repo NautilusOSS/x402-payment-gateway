@@ -216,4 +216,51 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(khPayload.triggerData.amount).toBe("100000");
     expect(body.executionId).toBe("exec-mocked-1");
   });
+
+  it("returns 200 for claimlayer-paid-claimall with Algorand paymentAddress and targetAddress", async () => {
+    const algoA = `${"A".repeat(57)}2`;
+    const algoB = `${"B".repeat(57)}3`;
+    const res = await request(app)
+      .post("/workflows/claimlayer-paid-claimall/execute")
+      .set("X-PAYMENT", "mock-payment-header")
+      .send({
+        paymentAddress: algoA,
+        targetAddress: algoB,
+        chain: "eip155:8453",
+        targetChain: "eip155:1",
+        amount: "0.10",
+      })
+      .expect(200);
+
+    const body = parseJson(res.body, executeSuccessSchema);
+    expect(body.workflowId).toBe("claimlayer-paid-claimall");
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    const khPayload = executeSpy.mock.calls[0]?.[1] as {
+      paymentAddress: string;
+      targetAddress: string;
+      triggerData: { paymentAddress: string; targetAddress: string };
+    };
+    expect(khPayload.paymentAddress).toBe(algoA);
+    expect(khPayload.targetAddress).toBe(algoB);
+    expect(khPayload.triggerData.paymentAddress).toBe(algoA);
+    expect(khPayload.triggerData.targetAddress).toBe(algoB);
+  });
+
+  it("returns 200 for simple-workflow with Algorand targetAddress", async () => {
+    const algo58 = `${"C".repeat(57)}4`;
+    const res = await request(app)
+      .post("/workflows/simple-workflow/execute")
+      .set("X-PAYMENT", "mock-payment-header")
+      .send({ ...validExecuteBody(), targetAddress: algo58 })
+      .expect(200);
+
+    const body = parseJson(res.body, executeSuccessSchema);
+    expect(body.executionId).toBe("exec-mocked-1");
+    const khPayload = executeSpy.mock.calls[0]?.[1] as {
+      targetAddress: string;
+      triggerData: { targetAddress: string };
+    };
+    expect(khPayload.targetAddress).toBe(algo58);
+    expect(khPayload.triggerData.targetAddress).toBe(algo58);
+  });
 });
