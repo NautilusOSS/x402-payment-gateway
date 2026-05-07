@@ -102,10 +102,15 @@ export type LendpayPaidBetaSignupQueryInput = z.infer<
   typeof lendpayPaidBetaSignupQuerySchema
 >;
 
+const evm20Hex = z
+  .string()
+  .regex(/^0x[a-fA-F0-9]{40}$/, "must be a valid 0x-prefixed EVM address (20 bytes)");
+
 export const claimlayerPaidClaimallBodySchema = z.object({
-  address: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{40}$/, "address must be a valid 0x-prefixed EVM address"),
+  paymentAddress: evm20Hex,
+  targetAddress: evm20Hex,
+  chain: z.string().min(1, "chain is required"),
+  targetChain: z.string().min(1, "targetChain is required"),
   /** USD decimal for gateway x402 bounds + payment; sent to KeeperHub as USDC micro units. */
   amount: z.string().min(1, "amount is required"),
   /** Ignored: gateway sets settlement `txid` after payment. */

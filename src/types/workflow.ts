@@ -44,7 +44,10 @@ export type KeeperHubRepayTriggerData = {
 /** `triggerData` for KeeperHub `claimlayer-paid-claimall` (gateway merges settlement fields). */
 export type KeeperHubClaimlayerClaimallTriggerData = {
   txid: string;
-  address: string;
+  paymentAddress: string;
+  targetAddress: string;
+  chain: string;
+  targetChain: string;
   amount: string;
   timestamp: number;
   triggered: boolean;
@@ -56,7 +59,10 @@ export type KeeperHubClaimlayerClaimallTriggerData = {
  */
 export interface ClaimlayerClaimAllExecuteBody {
   txid: string;
-  address: string;
+  paymentAddress: string;
+  targetAddress: string;
+  chain: string;
+  targetChain: string;
   amount: string;
   triggerData: KeeperHubClaimlayerClaimallTriggerData;
 }

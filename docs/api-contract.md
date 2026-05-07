@@ -81,12 +81,25 @@ Pass **`email`**, **`discord`**, **`network`**, **`projectName`**, **`governance
 
 Pass **`email`**, **`discord`**, **`telegram`**, **`baseAddress`** (`0x` + 40 hex), **`algorandAddress`** (58-char Algorand), **`amount`** (USD) as query parameters (same x402 `resource.url` pattern as `og-paid-beta-signup`).
 
-### `claimlayer-paid-claimall` (JSON body)
+### `claimlayer-paid-claimall`
+
+**Hits**
+
+- `GET /workflows` — workflow appears in the list (`id`: `claimlayer-paid-claimall`).
+- `POST /workflows/claimlayer-paid-claimall/execute` — execute with JSON body and optional x402 payment headers (same rules as `POST /workflows/:workflowId/execute` above).
+
+**x402 `resource.url`** (e.g. on **400** `PAYMENT_REQUIRED`): canonical payment resource is `https://<origin>/workflows/claimlayer-paid-claimall/execute` with **no** query string; parameters stay in the JSON body, not on the URL (unlike `og-paid-beta-signup` / `lendpay-paid-beta-signup`).
+
+**JSON body**
 
 | Field | Type | Notes |
 | ----- | ---- | ----- |
-| `address` | string | `0x` + 40 hex (EVM) |
+| `paymentAddress` | string | `0x` + 40 hex (EVM payer / payment signer address) |
+| `targetAddress` | string | `0x` + 40 hex (EVM) |
+| `chain` | string | chain id or label for the payment leg (e.g. `eip155:8453`) |
+| `targetChain` | string | chain id or label for the claim target |
 | `amount` | string | USD decimal within workflow min/max |
+| `txid` | string | optional; ignored — gateway sets settlement `txid` after payment |
 
 **Responses (selection)**
 

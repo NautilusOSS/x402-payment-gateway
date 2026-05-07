@@ -27,7 +27,10 @@ function validExecuteBody() {
 
 function validClaimlayerBody() {
   return {
-    address: `0x${"b".repeat(40)}`,
+    paymentAddress: `0x${"b".repeat(40)}`,
+    targetAddress: `0x${"c".repeat(40)}`,
+    chain: "eip155:8453",
+    targetChain: "eip155:1",
     amount: "0.10",
   };
 }
@@ -174,7 +177,7 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(khPayload.triggerData.payerAddress).toBe(`0x${"2".repeat(40)}`);
   });
 
-  it("returns 200 for claimlayer-paid-claimall with address body and KeeperHub ref", async () => {
+  it("returns 200 for claimlayer-paid-claimall with JSON body and KeeperHub ref", async () => {
     const res = await request(app)
       .post("/workflows/claimlayer-paid-claimall/execute")
       .set("X-PAYMENT", "mock-payment-header")
@@ -188,11 +191,29 @@ describe("POST /workflows/…/execute (mocked settlement + KeeperHub)", () => {
     expect(call?.[0]).toBe("claimlayer-paid-claimall");
     expect(call?.[2]).toBe("test-keeperhub-key");
     const khPayload = call?.[1] as {
-      address: string;
-      triggerData: { address: string };
+      paymentAddress: string;
+      targetAddress: string;
+      chain: string;
+      targetChain: string;
+      amount: string;
+      triggerData: {
+        paymentAddress: string;
+        targetAddress: string;
+        chain: string;
+        targetChain: string;
+        amount: string;
+      };
     };
-    expect(khPayload.address).toBe(`0x${"b".repeat(40)}`);
-    expect(khPayload.triggerData.address).toBe(`0x${"b".repeat(40)}`);
+    expect(khPayload.paymentAddress).toBe(`0x${"b".repeat(40)}`);
+    expect(khPayload.targetAddress).toBe(`0x${"c".repeat(40)}`);
+    expect(khPayload.chain).toBe("eip155:8453");
+    expect(khPayload.targetChain).toBe("eip155:1");
+    expect(khPayload.amount).toBe("100000");
+    expect(khPayload.triggerData.paymentAddress).toBe(`0x${"b".repeat(40)}`);
+    expect(khPayload.triggerData.targetAddress).toBe(`0x${"c".repeat(40)}`);
+    expect(khPayload.triggerData.chain).toBe("eip155:8453");
+    expect(khPayload.triggerData.targetChain).toBe("eip155:1");
+    expect(khPayload.triggerData.amount).toBe("100000");
     expect(body.executionId).toBe("exec-mocked-1");
   });
 });

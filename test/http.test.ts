@@ -201,12 +201,19 @@ describe("HTTP gateway", () => {
   });
 
   it("POST claimlayer-paid-claimall returns PAYMENT_REQUIRED with resource URL", async () => {
-    const addr = `0x${"e".repeat(40)}`;
+    const paymentAddress = `0x${"e".repeat(40)}`;
+    const targetAddress = `0x${"f".repeat(40)}`;
     const res = await request(app)
       .post("/workflows/claimlayer-paid-claimall/execute")
       .set("Host", "gateway.test")
       .set("X-Forwarded-Proto", "https")
-      .send({ address: addr, amount: "0.10" })
+      .send({
+        paymentAddress,
+        targetAddress,
+        chain: "eip155:8453",
+        targetChain: "eip155:1",
+        amount: "0.10",
+      })
       .expect(400);
     const body = parseJson(res.body, paymentRequiredSchema);
     expect(body.resource.url).toBe(

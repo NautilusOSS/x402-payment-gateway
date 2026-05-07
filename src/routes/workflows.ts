@@ -119,10 +119,16 @@ const CLAIMLAYER_PAID_CLAIMALL_WORKFLOW: WorkflowDefinition = {
   id: "claimlayer-paid-claimall",
   name: "Claimlayer Paid Claim All",
   description:
-    "KeeperHub listed workflow `claimlayer-paid-claimall`. Gateway JSON body: `address` (0x + 40 hex) and `amount` (USD decimal within bounds); gateway merges settlement `txid` and USDC micro units into the KeeperHub payload.",
+    "KeeperHub listed workflow `claimlayer-paid-claimall`. Gateway JSON body: `paymentAddress`, `targetAddress` (`0x` + 40 hex), `chain`, `targetChain`, and `amount` (USD decimal within bounds); gateway merges settlement `txid` and USDC micro units into the KeeperHub payload.",
   paymentMinUsd: "0.01",
   paymentMaxUsd: "1.00",
-  requiredFields: ["address", "amount"],
+  requiredFields: [
+    "paymentAddress",
+    "targetAddress",
+    "chain",
+    "targetChain",
+    "amount",
+  ],
 };
 
 const WORKFLOW_BY_ID: Record<string, WorkflowDefinition> = {
@@ -313,7 +319,10 @@ function buildClaimlayerKeeperHubExecuteBody(
   const triggeredAt = new Date(now).toISOString();
   const triggerData: ClaimlayerClaimAllExecuteBody["triggerData"] = {
     txid: settlementTx,
-    address: parsed.address,
+    paymentAddress: parsed.paymentAddress,
+    targetAddress: parsed.targetAddress,
+    chain: parsed.chain,
+    targetChain: parsed.targetChain,
     amount: paymentMicroUnits,
     timestamp: now,
     triggered: true,
@@ -321,7 +330,10 @@ function buildClaimlayerKeeperHubExecuteBody(
   };
   return {
     txid: settlementTx,
-    address: parsed.address,
+    paymentAddress: parsed.paymentAddress,
+    targetAddress: parsed.targetAddress,
+    chain: parsed.chain,
+    targetChain: parsed.targetChain,
     amount: paymentMicroUnits,
     triggerData,
   };
